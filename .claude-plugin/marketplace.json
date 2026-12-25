@@ -1,0 +1,15 @@
+{
+  "$schema": "https://code.claude.com/schemas/marketplace.json",
+  "name": "storyworld",
+  "description": "Cinematic 3D story websites from any project.",
+  "owner": { "name": "Storyworld contributors" },
+  "plugins": [
+    {
+      "name": "storyworld",
+      "source": "./",
+      "description": "Reads a project, finds the story behind it, and builds a cinematic scroll-driven 3D website for it.",
+      "license": "MIT",
+      "keywords": ["3d", "threejs", "webgl", "scrollytelling", "landing-page"]
+    }
+  ]
+}

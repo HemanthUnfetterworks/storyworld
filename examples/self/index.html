@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- head -->
+  <title>Storyworld: every project has a story</title>
+  <meta name="description" content="A skill for AI coding tools. It reads your project, finds the story behind it, and builds a 3D website that tells it.">
+  <!-- /head -->
+  <meta name="theme-color" content="#120c0e">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./storyworld/storyworld.css">
+  <style>html,body{margin:0;background:#0b0e14}</style>
+  <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.min.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
+</head>
+<body>
+  <main id="story"><!-- storyworld --><div class="sw-track" style="--n:6;--pace:1"><div class="sw-stage"><canvas aria-hidden="true"></canvas><div class="sw-shade" aria-hidden="true"></div><section class="sw-beat sw-left" data-beat="0" id="built"><h1>You built the thing.</h1><p class="sw-text">It works. Now it needs a page.</p></section><section class="sw-beat sw-left" data-beat="1" id="same"><h2>So the page says this.</h2><p class="sw-text">And so does every other page.</p></section><section class="sw-beat sw-left" data-beat="2" id="behind"><h2>Look behind the words.</h2><p class="sw-text">Somebody was stuck. Something changed. It is all in there, in the code and the commits.</p></section><section class="sw-beat sw-right" data-beat="3" id="read"><h2>It reads the project.</h2><p class="sw-text">What it does, what it says, its colours, its pictures. Then it asks who needed this, and why.</p></section><section class="sw-beat sw-right" data-beat="4" id="world"><h2>And makes it a world.</h2><p class="sw-text">One thread runs through it, from the first problem to the last button.</p></section><section class="sw-beat sw-left" data-beat="5" id="touch"><h2>Go on, touch it.</h2><p class="sw-text">Things drift and find their way back. The air is a real liquid. Even the words bend.</p></section><section class="sw-beat sw-center" data-beat="6" id="home"><h2>What is yours about?</h2><p class="sw-text">Say: “Make a 3D story site for this project.”</p><div class="sw-row"><a class="sw-pill" href="../../skills/storyworld/SKILL.md"><span class="sw-roll"><span data-t="Read the skill">Read the skill</span></span></a><button type="button" class="sw-pill sw-quiet" data-go="built"><span class="sw-roll"><span data-t="From the start">From the start</span></span></button></div></section><div class="sw-tags" aria-hidden="true"></div><nav class="sw-rail" aria-label="Parts of the story"><button type="button" data-go="0" aria-label="You built the thing."></button><button type="button" data-go="1" aria-label="So the page says this."></button><button type="button" data-go="2" aria-label="Look behind the words."></button><button type="button" data-go="3" aria-label="It reads the project."></button><button type="button" data-go="4" aria-label="And makes it a world."></button><button type="button" data-go="5" aria-label="Go on, touch it."></button><button type="button" data-go="6" aria-label="What is yours about?"></button></nav><div class="sw-load" role="status" aria-label="Loading the scene"><i></i></div></div></div><!-- /storyworld --></main>
+  <script type="module">
+    import { mount } from './storyworld/mount.js';
+    import story from './story.js';
+    mount(document.getElementById('story'), story);
+  </script>
+</body>
+</html>

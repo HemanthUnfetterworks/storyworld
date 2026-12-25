@@ -1,0 +1,636 @@
+import * as T from 'three';
+import { clamp, curve, dwell, ease, mix, ss, undwell, wordsAt } from './util.js';
+import { makeLens } from './lens.js';
+import { makeStir } from './fluid.js';
+import { makeLook, makeSheet, patch, studio } from './materials.js';
+import { fit, makeProp, RESTING } from './props.js';
+import { makeClouds, makeDrift, makeDust, makeGround, WORLDS } from './worlds.js';
+import { makeThread } from './thread.js';
+import { makeGravity } from './gravity.js';
+import { makeWords } from './words.js';
+import { poseLetters, splitHeading } from './text.js';
+import { magnets } from './cursor.js';
+import { palette as fill, shade } from './palette.js';
+
+const [NEAR, FAR] = [0.2, 70];
+const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
+
+/** Camera at a beat, from the thing it looks at: [right, up, back, lens in degrees]. */
+export const SHOTS = {
+  front: [0, 0.1, 7.9, 34], left: [-3.4, 0.6, 7.1, 34], right: [3.4, 0.6, 7.1, 34], low: [-0.8, -1.25, 7.2, 37], high: [0.5, 2.7, 7, 36], top: [0, 5.6, 5.4, 35],
+  close: [0.3, 0.1, 5.4, 34], wide: [0, 0.6, 10.4, 38], hero: [-1.2, -1.5, 5.3, 50], over: [2.6, 2.6, 6.4, 36],
+};
+const CYCLE = ['front', 'left', 'low', 'over', 'close', 'high', 'right', 'wide'];
+
+/** Where each beat is. `into`: ever deeper. `down`: a descent. `up`: a climb. `across`: a walk to the right. */
+function placesOf(story) {
+  let n = -1;
+  return story.beats.map((b, i) => {
+    if (!i || !b.stay) n++;
+    const [a, c] = [Math.sin(n * 1.7) * 2.2, Math.sin(n * 2.3) * 0.9];
+    const way = story.travel ?? 'into';
+    if (way === 'down') return V(a * 0.8, -n * 9, -n * 5);
+    if (way === 'up') return V(a * 0.8, n * 9, -n * 5);
+    if (way === 'across') return V(n * 8.5, c, -n * 4);
+    return V(a, c, -n * 15);
+  });
+}
+
+export async function start(o) {
+  const { story, canvas, stage, track, beats } = o;
+  const list = story.beats;
+  const LAST = list.length - 1;
+  const fx = { fluid: 0.75, glow: 1, grain: 1, glass: 0.6, focus: 1, dots: 0, words: true, gravity: true, ...story.effects };
+  const small = innerWidth < 800 || matchMedia('(pointer: coarse)').matches;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const pal = fill(story);
+  const trash = [];
+
+  const gl = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  gl.toneMapping = T.NoToneMapping; // the lens does it, after the glow
+  gl.transmissionResolutionScale = small ? 0.5 : 0.75;
+  gl.shadowMap.enabled = true;
+  gl.shadowMap.type = T.PCFShadowMap;
+  const lens = makeLens(gl, small, NEAR, FAR);
+  o.onLoad(0.06);
+
+  /* ---- what props are made with ---- */
+  const scene = new T.Scene();
+  const cam = new T.PerspectiveCamera(34, 1, NEAR, FAR);
+  scene.add(lens.sky);
+  const keyColor = { value: new T.Color('#fff') };
+  const pictures = new Map();
+  const setTexture = (t) => { t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; trash.push(t); return t; };
+  const url = (src) => new URL(src, o.base).href;
+  const css = getComputedStyle(o.root);
+  const family = (name) => css.getPropertyValue(name).trim() || 'system-ui, sans-serif';
+  const resolve = (f) => f.replace(/var\((--[\w-]+)(?:,\s*([^)]+))?\)/g, (_, n, d) => css.getPropertyValue(n).trim() || d || 'sans-serif');
+  const kit = {
+    T, gl, scene, cam, lens, small, calm, url, keyColor, time: lens.shared.uT, palette: pal, story,
+    look: makeLook, sheet: (map, w, h, opts) => makeSheet(map, w, h, lens.shared.uT, opts), patch, fit, shade, ss, mix, clamp,
+    drawTheme: { accent: pal.accent, onAccent: pal.onAccent, colors: pal.colors, heading: resolve(family('--sw-heading')), body: resolve(family('--sw-body')) },
+    canvasTexture: (c) => setTexture(new T.CanvasTexture(c)),
+    texture(src) {
+      const href = url(src);
+      if (!pictures.has(href)) {
+        pictures.set(href, (async () => {
+          const im = new Image();
+          im.crossOrigin = 'anonymous';
+          im.src = href;
+          await im.decode().catch(() => { throw new Error(`storyworld: could not load the image ${src}`); });
+          /* an SVG has no pixels of its own: draw it large */
+          if (/\.svg(\?|$)/i.test(src) || Math.max(im.naturalWidth, im.naturalHeight) > 2048) {
+            const [w, h] = [im.naturalWidth || 300, im.naturalHeight || 300];
+            const k = (/\.svg/i.test(src) ? 1200 : 2048) / Math.max(w, h);
+            const c = document.createElement('canvas');
+            c.width = Math.round(w * k);
+            c.height = Math.round(h * k);
+            c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+            return setTexture(new T.CanvasTexture(c));
+          }
+          const t = setTexture(new T.Texture(im));
+          t.needsUpdate = true;
+          return t;
+        })());
+      }
+      return pictures.get(href);
+    },
+    prop: (d) => makeProp(d, kit),
+  };
+  await Promise.race([document.fonts.ready.then(() => Promise.all([`700 40px ${kit.drawTheme.heading}`, `500 40px ${kit.drawTheme.body}`].map((f) => document.fonts.load(f).catch(() => 0)))), new Promise((r) => setTimeout(r, 2500))]);
+
+  /* ---- light ---- */
+  const envs = [studio(gl, false, shade(pal.colors[1] ?? pal.accent, 0.45), shade(pal.accent, 0.45)), studio(gl, true)];
+  const key = new T.DirectionalLight('#fff', 3);
+  const rimA = new T.DirectionalLight('#fff', 2);
+  const rimB = new T.DirectionalLight('#fff', 2);
+  const hemi = new T.HemisphereLight('#e6f0ff', '#1c1626', 0.4);
+  key.castShadow = true;
+  key.shadow.mapSize.setScalar(small ? 1024 : 2048);
+  Object.assign(key.shadow.camera, { left: -5, bottom: -5, right: 5, top: 5, near: 1, far: 20 });
+  key.shadow.radius = 6;
+  key.shadow.bias = -0.0006;
+  key.shadow.normalBias = 0.03;
+  scene.add(key, key.target, rimA, rimA.target, rimB, rimB.target, hemi);
+
+  /* ---- places, camera, moods ---- */
+  const places = placesOf(story);
+  /* a beat that stays keeps the air of the beat before, unless it says otherwise */
+  const airOf = list.map((b) => b.world ?? story.world ?? 'studio');
+  list.forEach((b, i) => { if (i && b.stay && !b.world) airOf[i] = airOf[i - 1]; });
+  const world = list.map((b, i) => ({ smoke: 1, rays: 0, sun: 0, stars: 0, aurora: 0, clouds: 0, ...(typeof airOf[i] === 'object' ? airOf[i] : WORLDS[airOf[i]]) }));
+  list.forEach((b, i) => { const w = b.world ?? story.world; if (typeof w === 'string' && !WORLDS[w]) throw new Error(`storyworld: unknown world "${w}". Use one of: ${Object.keys(WORLDS).join(', ')}.`); for (const k of ['smoke', 'rays', 'sun', 'stars', 'aurora', 'clouds', 'ground', 'drift']) if (k in b) world[i][k] = b[k]; });
+  const shots = list.map((b, i) => (Array.isArray(b.shot) ? b.shot : (SHOTS[b.shot ?? CYCLE[i % CYCLE.length]] ?? SHOTS.front)));
+  const curves = (rows) => { const f = rows[0].map((_, k) => curve(rows.map((r) => r[k]))); return (s, k) => f[k](s); };
+  const lookAt = curves(places.map((p) => [p.x, p.y, p.z]));
+  const shot = curves(shots);
+  const side = (b) => b.side ?? 'left';
+  const frameAt = curves(list.map((b) => (side(b) === 'left' ? [0.19, 0, 1, 0, 0] : side(b) === 'right' ? [-0.19, 0, 0, 1, 0] : [0, 0.19, 0, 0, 1])));
+  const air = curves(world.map((w) => [w.smoke, w.rays, w.sun, w.stars, w.aurora]));
+  const moods = [false, true].map((l) => list.map((b, i) => { const m = pal.mood(b, i, l); return Object.fromEntries(['base', 'a', 'b', 'key'].map((k) => [k, new T.Color(m[k])])); }));
+  const col = { base: new T.Color(), a: new T.Color(), b: new T.Color(), key: keyColor.value };
+  const [tmp, white] = [new T.Color(), new T.Color('#fff')];
+  const grounds = [new T.Color(), new T.Color()];
+  [pal.dark.bg, pal.light.bg].forEach((c, i) => grounds[i].setStyle(c, T.LinearSRGBColorSpace));
+  let light = o.light;
+  let lit = light ? 1 : 0;
+  const setLight = () => { scene.environment = envs[light ? 1 : 0].texture; lens.shared.uLight.value = light ? 1 : 0; };
+  setLight();
+  lens.shared.uStir.value = fx.fluid;
+  lens.shared.uLampC.value.set(story.thread?.color ?? pal.accent).lerp(white, 0.35);
+
+  /* ---- props ---- */
+  const gravity = makeGravity();
+  const props = [];
+  const NUM = ['tilt', 'spin', 'scan', 'open', 'tidy', 'melt', 'on'];
+  /** Fill every pose from the one before, so later poses only say what changes. */
+  const posesOf = (p) => {
+    let was = { at: [0, 0, 0], turn: RESTING[p.kind === 'shape' ? p.shape : p.kind === 'object' ? p.name : p.kind] ?? [0, 0, 0], size: 1 };
+    return [{ ...p, size: 1 }, ...(p.then ?? [])].map((q) => { was = { ...was, ...Object.fromEntries(['at', 'turn', 'size', ...NUM].filter((k) => q[k] !== undefined).map((k) => [k, q[k]])) }; return was; });
+  };
+  let made = 0;
+  const jobs = [];
+  /* several props and no places given: spread them out, a little smaller, the first one in front */
+  const SPREAD = [[], [[0, 0, 0]], [[-1.05, 0.35, 0.3], [1.15, -0.4, -0.3]], [[-1.15, 0.6, 0.4], [1.2, 0.35, -0.5], [0.05, -1.05, 0]], [[-1.2, 0.8, 0.3], [1.15, 0.75, -0.3], [-0.95, -0.85, -0.2], [1.2, -0.85, 0.3]]];
+  const LOOSE = new Set(['swarm', 'dots', 'rope']);
+  list.forEach((b, k) => {
+    const all = b.props ?? [];
+    const free = all.filter((p) => !p.at && !LOOSE.has(p.kind));
+    const slots = free.length > 1 && free.length < 5 ? SPREAD[free.length] : null;
+    all.forEach((p, i) => { const j = free.indexOf(p); jobs.push({ p: slots && j >= 0 ? { ...p, at: slots[j] } : p, auto: slots && j >= 0 && !p.size ? [1, 1, 0.72, 0.6, 0.52][free.length] : 1, k, i, n: all.length }); });
+  });
+  if (story.hero) jobs.push({ p: { enter: 'grow', exit: 'none', ...story.hero }, k: 0, i: 0, n: 1, hero: true });
+  await Promise.all(jobs.map(async ({ p, k, i, n, hero, auto = 1 }) => {
+    try {
+      const made1 = await makeProp(p, kit);
+      const g = new T.Group();
+      const inner = new T.Group();
+      inner.add(made1.object);
+      inner.scale.setScalar(auto);
+      g.add(inner);
+      scene.add(g);
+      const wide = made1.still ? 0 : new T.Box3().setFromObject(inner).getSize(V()).x;
+      let label = null;
+      if (p.label) {
+        label = document.createElement('div');
+        label.className = 'sw-tag';
+        const [t, s] = Array.isArray(p.label) ? p.label : [p.label];
+        label.append(Object.assign(document.createElement('b'), { textContent: t }));
+        if (s) label.append(Object.assign(document.createElement('small'), { textContent: s }));
+        o.tags.append(label);
+      }
+      const poses = hero ? list.map((_, j) => ({ at: [0, 0, 0], turn: [0, 0, 0], size: 1, ...(p.stops?.[j] ?? {}) })) : posesOf(p);
+      if (hero) for (let j = 1; j < poses.length; j++) if (!p.stops?.[j]) poses[j] = poses[j - 1];
+      props.push({ p, k, i, n, hero, g, inner, made: made1, wide, label, poses, body: made1.still || p.still ? null : gravity.body(made1.r * (p.reach ?? 1), p.heavy ?? 0.35), ph: k * 2.3 + i * 1.7 });
+    } catch (err) { console.error(`[storyworld] beat ${k}, prop ${i} (${p.kind ?? 'build'}) was left out:`, err); }
+    o.onLoad(0.1 + (0.7 * ++made) / jobs.length);
+  }));
+
+  /* ---- your own scenes ---- */
+  const own = [];
+  for (let k = 0; k <= LAST; k++) {
+    if (!list[k].build) continue;
+    const g = new T.Group();
+    g.position.copy(places[k]);
+    scene.add(g);
+    await list[k].build({ ...kit, group: g });
+    own.push({ k, g });
+  }
+
+  /* ---- the world ---- */
+  const land = [];
+  const clouds = [];
+  const drifts = [];
+  world.forEach((w, k) => {
+    if (list[k].stay) return;
+    if (w.ground) { const g = makeGround(w.ground, kit); g.object.position.add(places[k]); scene.add(g.object); land.push({ ...g, k }); }
+    if (w.clouds) { const c = makeClouds(kit, 9 + k); c.object.position.copy(places[k]); scene.add(c.object); clouds.push({ ...c, k, amount: w.clouds }); }
+  });
+  const hang = new Map();
+  const wants = (k) => [].concat(world[k].drift ?? story.drift ?? []).filter(Boolean);
+  list.forEach((_, k) => wants(k).forEach((d) => { const id = JSON.stringify(d); if (!hang.has(id)) hang.set(id, { d, on: list.map(() => 0) }); hang.get(id).on[k] = d.amount ?? 1; }));
+  [...hang.values()].forEach(({ d, on }, i) => { const q = makeDrift(d, kit, 11 + i * 7); scene.add(q.mesh); drifts.push({ ...q, amount: curve(on) }); });
+  const dust = makeDust(kit);
+  scene.add(dust.mesh);
+  const spanOf = (k) => { let m = k; while (m < LAST && list[m + 1].stay) m++; return m - k; };
+
+  let thread = null;
+  let heads = null;
+  if (story.thread) {
+    const pts = [places[0].clone().add(V(-1.6, -2.6, 4))];
+    const marks = [];
+    let was = 0;
+    places.forEach((p, i) => {
+      if (i && list[i].stay) { marks[i] = marks[i - 1]; return; }
+      const s = marks.length % 2 ? 1 : -1;
+      if (i) { const q = places[was]; pts.push(q.clone().lerp(p, 0.36).add(V(s * 1.5, 1.9, 0)), q.clone().lerp(p, 0.63).add(V(-s * 0.4, -1.9, 0))); }
+      pts.push(p.clone().add(V((side(list[i]) === 'right' ? -1 : 1) * 2.4 + s * 0.4, -0.7, -2.4)));
+      marks[i] = pts.length - 1;
+      was = i;
+    });
+    thread = makeThread(pts, kit, story.thread.color ?? pal.accent);
+    scene.add(thread.line, thread.sparks);
+    const lengths = thread.path.getLengths(2000);
+    heads = curve(marks.map((m, i) => Math.min(1, lengths[Math.round((m / (pts.length - 1)) * 2000)] / lengths[2000] + (list[i].stay ? 0.01 : 0))));
+  }
+
+  /* ---- words ---- */
+  const letters = list.map((b, k) => ({ name: b.letters ?? story.letters ?? 'rise', chars: calm || (b.letters ?? story.letters) === 'none' ? [] : splitHeading(beats[k].querySelector('h1,h2'), k + 1) }));
+  const words = makeWords(stage, beats, lens.fin, LAST);
+  const free = magnets(o.root);
+
+  /* ---- size: sharp first; smaller only if that really makes it faster ---- */
+  const dpr = devicePixelRatio || 1;
+  const top = Math.min(dpr, small ? 1.8 : 1.75);
+  const low = Math.min(dpr, small ? 1.3 : 1);
+  let [res, W, H, tall] = [top, 1, 1, false];
+  let boxes = [];
+  const size = () => {
+    W = stage.clientWidth || innerWidth;
+    H = stage.clientHeight || innerHeight;
+    gl.setPixelRatio(res);
+    gl.setSize(W, H, false);
+    cam.aspect = W / H;
+    lens.size(W / H);
+    lens.fin.uDot.value = fx.dots ? Math.max(2, Math.round((fx.dots === true ? 3 : fx.dots) * res)) : 0;
+    tall = W / H < 0.85;
+    words.size(W, H, res);
+    boxes = beats.map((b) => { const kids = [...b.children]; const l = Math.min(...kids.map((q) => q.offsetLeft)); const r = Math.max(...kids.map((q) => q.offsetLeft + q.offsetWidth)); return [(b.offsetLeft + (l + r) / 2) / W, 1 - (b.offsetTop + b.offsetHeight / 2) / H, (r - l) / 2 / W, b.offsetHeight / 2 / H]; });
+  };
+  size();
+  const ro = new ResizeObserver(size);
+  ro.observe(stage);
+
+  /* ---- where the story is, and the hand ---- */
+  const want = () => {
+    const r = track.getBoundingClientRect();
+    const p = clamp(-r.top / Math.max(1, r.height - H)) * LAST;
+    return calm ? Math.round(p) : dwell(p);
+  };
+  let [s, vel, t, raf, dead, fps, visible, away, opened] = [want(), 0, 0, 0, false, 60, true, false, 0];
+  let was = s;
+  let last = performance.now();
+  const caster = new T.Raycaster();
+  const hand = { on: false, ray: caster.ray, vx: 0, vy: 0, sx: 0, sy: 0, x: 0, y: 0 };
+  const from = { x: 0, y: 0 };
+  const burst = [0, 0, 1, 0];
+  const stirs = [makeStir(), makeStir()];
+  const at = V();
+  const off = new AbortController();
+  const listen = (el, type, f) => el.addEventListener(type, f, { passive: true, signal: off.signal });
+  const move = (e) => {
+    const r = canvas.getBoundingClientRect();
+    hand.x = ((e.clientX - r.left) / W) * 2 - 1;
+    hand.y = 1 - ((e.clientY - r.top) / H) * 2;
+    if (!hand.on) { from.x = hand.x; from.y = hand.y; }
+    hand.on = Math.abs(hand.y) <= 1.05;
+  };
+  const lift = (e) => { if (e.pointerType !== 'mouse') hand.on = false; };
+  /** The nearest prop under the pointer that does something when pressed. */
+  const under = () => {
+    let best = null;
+    let far = 1e9;
+    for (const q of props) {
+      if (!q.g.visible || !(q.p.href || q.p.onPress)) continue;
+      q.g.getWorldPosition(at);
+      const d = caster.ray.distanceToPoint(at);
+      const z = at.distanceTo(cam.position);
+      if (d < q.made.r && z < far) { best = q; far = z; }
+    }
+    return best;
+  };
+  listen(window, 'pointermove', move);
+  listen(window, 'pointerdown', (e) => { move(e); if (hand.on) burst.splice(0, 4, (hand.x + 1) / 2, (hand.y + 1) / 2, 0.14, 1.1); });
+  listen(window, 'pointerup', lift);
+  listen(window, 'pointercancel', lift);
+  listen(document, 'pointerleave', () => { hand.on = false; });
+  listen(stage, 'click', (e) => {
+    if (e.target.closest('a,button,input')) return;
+    const q = under();
+    if (q?.p.onPress) q.p.onPress(world_);
+    else if (q?.p.href && !/^\s*javascript:/i.test(q.p.href)) location.href = q.p.href;
+  });
+  const io = new IntersectionObserver(([e]) => { visible = !!e?.isIntersecting; });
+  io.observe(stage);
+
+  const [pos, look, P, P2, A, B] = [V(), V(), V(), V(), V(), V()];
+  const [Q, E] = [new T.Quaternion(), new T.Euler()];
+  const nd = new T.Vector2();
+  const headAt = { x: 0.5, y: 0.5 };
+  const project = (p) => { P2.copy(p).project(cam); return { x: (P2.x + 1) / 2, y: (P2.y + 1) / 2, front: P2.z < 1 }; };
+  const clear = (v) => { if (tall) return 1; const q = project(v); const x = q.x; const [l, r] = [frameAt(s, 2), frameAt(s, 3)]; const band = ss(0.1, 0.24, q.y) * ss(0.9, 0.76, q.y); return 1 - 0.9 * band * Math.max(l * ss(0.48, 0.36, x), r * ss(0.52, 0.64, x)); };
+
+  function placeProps(dt) {
+    for (const q of props) {
+      const { p, k, hero, poses, made: m } = q;
+      const end = hero ? LAST : k + poses.length - 1;
+      const d = s - k;
+      const show = hero || (s > k - 1.05 && s < end + 0.98);
+      q.g.visible = show;
+      if (!show) { if (q.label) q.label.style.visibility = 'hidden'; continue; }
+      const late = (p.delay ?? (q.n > 1 ? (q.i / (q.n - 1)) * 0.5 : 0)) * 0.3;
+      /* the first beat plays by itself when the page opens; everything after follows the scroll */
+      const enter = calm ? (Math.abs(d) < 0.5 || d > 0 ? 1 : 0) : k === 0 ? ss(late, late + 0.7, opened) : ss(-0.8 + late, -0.18 + late * 0.4, d);
+      const exit = calm ? 0 : end === LAST ? 0 : ss(0.2, 0.62, s - end);
+      const from1 = clamp(Math.floor(d), 0, poses.length - 1);
+      const f = d <= 0 ? 0 : ss(0.12, 0.88, d - from1);
+      const a = poses[from1];
+      const b = poses[Math.min(from1 + 1, poses.length - 1)];
+      A.set(...a.at);
+      B.set(...b.at);
+      P.lerpVectors(A, B, f);
+      if (hero) { P.x += lookAt(s, 0); P.y += lookAt(s, 1); P.z += lookAt(s, 2); } else P.add(places[k]);
+      if (tall) { const c = hero ? look : places[Math.min(LAST, Math.max(0, k))]; P.x = c.x + (P.x - c.x) * 0.62; }
+      let grow = mix(a.size, b.size, f);
+      /* a narrow screen: nothing wider than the screen */
+      if (tall && q.wide) grow *= Math.min(1, Math.max(1.6, 4 - Math.abs(P.x - places[k].x) * 1.6) / (q.wide * grow));
+      E.set(mix(a.turn[0], b.turn[0], f), mix(a.turn[1], b.turn[1], f), mix(a.turn[2], b.turn[2], f));
+      const spin = p.spin ?? 0;
+      if (spin && !calm) E.y += t * spin;
+      if (!calm && p.float !== 0) { const w = p.float ?? 1; P.y += Math.sin(t * 0.8 + q.ph) * 0.06 * w; E.z += Math.sin(t * 0.6 + q.ph * 2) * 0.022 * w; E.x += Math.sin(t * 0.7 + q.ph) * 0.02 * w; }
+      const r = 1 - enter;
+      if (!m.still && r > 0.0005 && p.enter !== 'grow') grow *= ss(0, 0.3, enter);
+      if (!m.still && r > 0.0005) {
+        const how = p.enter ?? 'rise';
+        if (how === 'rise') { P.y -= r * r * 3; E.x -= r * 0.7; }
+        else if (how === 'drop') { P.y += r * r * 5.4; E.z += r * 0.8; }
+        else if (how === 'left' || how === 'right') { P.x += (how === 'left' ? -1 : 1) * r * r * 7; E.y += (how === 'left' ? -1 : 1) * r * 1.4; }
+        else if (how === 'far') { P.z -= r * 13; E.y += r * 1.2; }
+        else if (how === 'near') { P.z += r * r * 6; P.x += r * 3.4; E.y -= r * 1.6; }
+        else if (how === 'turn') { E.y -= r * 3.2; grow *= mix(0.2, 1, enter); }
+        else if (how === 'grow') { const c = enter - 1; grow *= Math.max(0, 1 + 2.2 * c * c * c + 1.2 * c * c); }
+      }
+      if (exit > 0.0005 && !m.still) {
+        const how = p.exit ?? 'part';
+        const cx = P.x - look.x;
+        const cy = P.y - look.y;
+        if (how === 'part') { const l = Math.hypot(cx, cy); const [ux, uy] = l > 0.35 ? [cx / l, cy / l] : [q.i % 2 ? 0.8 : -0.8, 0.6]; P.x += ux * exit * 6.5; P.y += uy * exit * 4.4; E.y += ux * exit * 1.3; E.x -= uy * exit; }
+        else if (how === 'rise') P.y += exit * exit * 7;
+        else if (how === 'sink') P.y -= exit * exit * 7;
+        else if (how === 'shrink') grow *= 1 - exit;
+      }
+      if (p.face !== 0 && !small && !calm && hand.on && !m.still) { E.y += hand.sx * 0.16 * (p.face ?? 1); E.x -= hand.sy * 0.11 * (p.face ?? 1); }
+      if (q.body) gravity.step(q.body, P);
+      q.g.position.copy(P);
+      q.g.quaternion.setFromEuler(E);
+      if (q.body?.awake) q.g.quaternion.premultiply(q.body.q);
+      /* swarms and dots leave by being passed through: thin them out */
+      const thin = m.still ? 1 - exit : 1;
+      q.g.scale.setScalar(Math.max(1e-4, grow * (tall ? 0.86 : 1)));
+      const pose = {};
+      for (const n of NUM) if (a[n] !== undefined || b[n] !== undefined) pose[n] = mix(a[n] ?? 0, b[n] ?? a[n] ?? 0, f);
+      m.step?.({ d, s, t, dt, enter: enter * thin, exit, pose, from: from1, f, hand: hand.on ? hand : { ...hand, on: false }, calm });
+      if (q.label) {
+        const on = ss(-0.16, -0.04, d) * (hero ? 1 : 1 - ss(0.1, 0.22, s - end)) * (k === 0 ? ss(0.8, 1, opened) : 1);
+        P.y -= (m.r || 0.7) * grow + 0.28;
+        const c = project(P);
+        q.label.style.cssText = `opacity:${on.toFixed(3)};visibility:${on < 0.01 || !c.front ? 'hidden' : 'visible'};transform:translate3d(${(c.x * W).toFixed(1)}px,${((1 - c.y) * H).toFixed(1)}px,0) translate(-50%,-50%)`;
+      }
+    }
+  }
+
+  function frame(dt) {
+    if (!calm) t += dt;
+    lit += ((light ? 1 : 0) - lit) * ease(dt, 7);
+    vel += ((s - was) / Math.max(dt, 0.004) - vel) * ease(dt, 8);
+    was = s;
+    /* camera */
+    hand.sx += ((hand.on ? hand.x : 0) - hand.sx) * ease(dt, 3);
+    hand.sy += ((hand.on ? hand.y : 0) - hand.sy) * ease(dt, 3);
+    look.set(lookAt(s, 0), lookAt(s, 1), lookAt(s, 2));
+    pos.set(shot(s, 0) * (tall ? 0.45 : 1), shot(s, 1), shot(s, 2) * (tall ? 1.42 : 1)).add(look);
+    if (!small && !calm) { pos.x += hand.sx * 0.42; pos.y += hand.sy * 0.24; }
+    if (!calm) { pos.x += Math.sin(t * 0.31) * 0.05; pos.y += Math.sin(t * 0.47) * 0.04; }
+    cam.position.copy(pos);
+    cam.fov = shot(s, 3) * (tall ? 1.42 : 1) + (calm ? 0 : Math.min(5, Math.abs(vel) * 2.2));
+    cam.up.set(calm ? 0 : Math.sin(clamp(vel, -2, 2) * 0.025), 1, 0);
+    cam.setViewOffset(W, H, tall ? 0 : -W * frameAt(s, 0), tall ? -H * 0.17 : H * frameAt(s, 1), W, H);
+    cam.lookAt(look);
+    cam.updateMatrixWorld();
+    /* colours of the air */
+    const i = Math.min(Math.max(0, LAST - 1), Math.floor(s));
+    const j = Math.min(LAST, i + 1);
+    const f = ss(0.25, 0.75, s - i);
+    for (const k of ['base', 'a', 'b', 'key']) { col[k].copy(moods[0][i][k]).lerp(moods[0][j][k], f); col[k].lerp(tmp.copy(moods[1][i][k]).lerp(moods[1][j][k], f), lit); }
+    const back = lens.back;
+    back.uBase.value.copy(col.base);
+    back.uA.value.copy(col.a);
+    back.uB.value.copy(col.b);
+    ['uSmoke', 'uRays', 'uSun', 'uStars', 'uAurora'].forEach((u, k) => { back[u].value = air(s, k); });
+    back.uDrift.value.set(pos.x * 0.03 - 0.15, pos.y * 0.03 + Math.sin(pos.z * 0.11) * 0.12);
+    back.uSunP.value.set(tall ? 0.74 : 0.5 + frameAt(s, 0) * 0.95 - (pos.x - look.x) * 0.02, tall ? 0.6 : 0.44 - (pos.y - look.y) * 0.05);
+    key.intensity = mix(2.7, 2.5, lit);
+    key.color.copy(col.key);
+    rimA.color.copy(col.a).lerp(white, 0.25);
+    rimB.color.copy(col.b).lerp(white, 0.25);
+    rimA.intensity = rimB.intensity = mix(5.5, 1.4, lit);
+    for (const l of [key, rimA, rimB]) l.target.position.copy(look);
+    key.position.copy(look).add(P.set(-3.4, 5.4, 7.2));
+    rimA.position.copy(look).add(P.set(-6, 1.5, -3.5));
+    rimB.position.copy(look).add(P.set(6, 2.5, -3.5));
+    hemi.intensity = mix(0.55, 1.5, lit);
+    scene.environmentIntensity = mix(0.45, 0.55, lit);
+    /* the hand */
+    nd.set(hand.x, hand.y);
+    caster.setFromCamera(nd, cam);
+    const speed = (a, b) => (hand.on ? clamp((a - b) / Math.max(dt, 0.008), -6, 6) : 0);
+    hand.vx = speed(hand.x, from.x);
+    hand.vy = speed(hand.y, from.y);
+    const [asp, S0, S1] = [W / H, stirs[0], stirs[1]];
+    Object.assign(S0, { ax: (from.x + 1) / 2, ay: (from.y + 1) / 2, bx: (hand.x + 1) / 2, by: (hand.y + 1) / 2, vx: hand.vx * 0.4 * asp, vy: hand.vy * 0.4, r: small ? 0.075 : 0.055 });
+    S0.k = hand.on && !calm ? clamp(Math.hypot(S0.vx, S0.vy) * 3) * 0.85 : 0;
+    from.x = hand.x;
+    from.y = hand.y;
+
+    if (fx.gravity && !calm) gravity.begin(cam, hand, dt, hand.on && Math.hypot(hand.vx, hand.vy) > 0.02);
+    placeProps(dt);
+    for (const { k, g } of own) { const end = k + spanOf(k); const enter = k ? ss(-0.8, -0.18, s - k) : opened; const exit = end === LAST ? 0 : ss(0.2, 0.62, s - end); g.visible = enter > 0 && (list[k].step ? exit < 1 || s < end + 0.9 : exit < 1); if (g.visible) list[k].step?.({ ...kit, group: g, d: s - k, s, t, dt, calm, hand, enter, exit }); }
+    for (const g of land) { const sharp = world[g.k].ground === 'crystals'; g.set((g.k ? ss(-0.8, -0.1, s - g.k) : 1) * (g.k + spanOf(g.k) === LAST ? 1 : 1 - ss(sharp ? 0.2 : 0.6, sharp ? 0.5 : 0.92, s - g.k - spanOf(g.k)))); }
+    for (const c of clouds) { c.set(c.amount * ss(-0.95, -0.5, s - c.k) * (1 - ss(0.75, 1.1, s - c.k - spanOf(c.k)))); c.u.uSun.value.copy(col.b).lerp(white, 0.45); c.u.uShadow.value.copy(col.a).lerp(col.base, 0.35); }
+    for (const q of drifts) q.step(t, dt, pos, look, hand, q.amount(s), clear);
+    dust.u.uCam.value.copy(pos);
+
+    /* light that things give off, and the wake they leave in the liquid */
+    const G = lens.shared.uGlow.value;
+    G[0].set(0, 0, 0, 0);
+    G[1].set(0, 0, 0, 0);
+    S1.k = 0;
+    if (thread) {
+      const h = heads(s);
+      thread.u.uHead.value = h;
+      thread.u.uFrom.value = tall ? 11 : mix(6.8, 1.2, ss(0.12, 0.34, Math.abs(s - Math.round(s))));
+      thread.step(t, calm ? 0 : 0.35 + Math.min(0.65, Math.abs(vel)));
+      thread.path.getPointAt(clamp(h), P);
+      const q = project(P);
+      const ok = q.front && q.x > -0.05 && q.x < 1.05 && q.y > -0.05 && q.y < 1.05;
+      const cap = (x) => clamp(x, -2, 2) * 0.5;
+      Object.assign(S1, { ax: headAt.x, ay: headAt.y, bx: q.x, by: q.y, vx: cap(((q.x - headAt.x) * asp) / dt), vy: cap((q.y - headAt.y) / dt), r: 0.035, k: ok && !calm && Math.hypot(q.x - headAt.x, q.y - headAt.y) < 0.25 ? clamp(Math.abs(vel)) * 0.5 : 0 });
+      headAt.x = q.x;
+      headAt.y = q.y;
+      G[0].set(q.x, q.y, ok ? 0.45 : 0, 0);
+    }
+    for (const q of props) {
+      const g = q.g.visible ? (q.p.lamp ?? q.made.glow?.({ pose: { on: mix(q.poses[clamp(Math.floor(s - q.k), 0, q.poses.length - 1)].on ?? 1, q.poses[clamp(Math.floor(s - q.k) + 1, 0, q.poses.length - 1)].on ?? 1, clamp(s - q.k - Math.floor(s - q.k))) } }) ?? 0) : 0;
+      if (g > G[1].z) { const c = project(q.g.position); G[1].set(c.x, c.y, g * 0.9 * ss(1, 0.4, Math.abs(clamp(s - q.k, -1, 1))), 0); }
+    }
+
+    lens.shared.uT.value = t;
+    lens.stir(dt, asp, stirs, burst);
+    const F = lens.fin;
+    /* pose the letters first: the bent copy is measured from where they are */
+    letters.forEach((l, k) => { if (Math.abs(s - k) < 0.6) poseLetters(l.chars, l.name, k === 0 && s < 0 ? 0 : (k === LAST && s > LAST) ? 0 : s - k, k === 0 ? clamp(opened * 1.2) : 1); });
+    o.onWords(s);
+    if (raf) words.step(s, dt, stirs, burst, fx.words && !calm && opened >= 1);
+    burst[3] = 0;
+    F.uBg.value.copy(grounds[0]).lerp(grounds[1], lit);
+    colorInk(F.uWInk.value);
+    F.uShade.value.set(...(tall ? [0, 0, 1, 0] : [frameAt(s, 2), frameAt(s, 3), 0, frameAt(s, 4)]));
+    { /* the shade behind the words takes the colour of the air */
+      /* the darker of the two colours: a mix of both would be mud when they are opposites */
+      const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+      const w = ss(-0.08, 0.08, lum(col.a) - lum(col.b));
+      const q = F.uTint.value.copy(col.a).lerp(col.b, w).lerp(col.base, 0.25);
+      const k = 0.045 / Math.max(0.2126 * q.r + 0.7152 * q.g + 0.0722 * q.b, 1e-4);
+      q.setRGB(Math.min(1, q.r * k) ** 0.4545, Math.min(1, q.g * k) ** 0.4545, Math.min(1, q.b * k) ** 0.4545);
+    }
+    F.uText.value.set(...boxes[Math.round(s)]);
+    F.uTextA.value = wordsAt(Math.round(s), s, LAST).a;
+    F.uFocus.value = pos.distanceTo(look) - 0.35;
+    F.uBlur.value = (tall ? 0.42 : calm ? 0.5 : 0.75) * fx.focus;
+    F.uVel.value = calm ? 0 : Math.abs(vel) * 0.9;
+    F.uDirt.value = fx.glass * mix(1, 0.5, lit);
+    F.uGlowAmt.value = fx.glow;
+    F.uGrain.value = 0.034 * fx.grain;
+    lens.draw(scene, cam);
+  }
+  /* until words are bent, the dither still needs to know the ink */
+  const inks = [pal.dark.fg, pal.light.fg].map((c) => new T.Color().setStyle(c, T.LinearSRGBColorSpace));
+  const colorInk = (to) => { if (!lens.fin.uWOn.value) to.copy(inks[0]).lerp(inks[1], lit); };
+
+  /* ---- warm every shader and picture up before the first scroll, or the first scroll stutters ---- */
+  for (const p of pictures.values()) await p.then((q) => gl.initTexture(q)).catch(() => 0);
+  scene.traverse((q) => { q.visible = true; });
+  await gl.compileAsync(scene, cam).catch(() => 0);
+  o.onLoad(0.92);
+  const keep = s;
+  opened = 1;
+  for (let k = 0; k <= LAST && o.alive(); k++) { s = was = k; frame(0.016); if (k % 3 === 2) await new Promise((r) => setTimeout(r)); }
+  s = was = keep;
+  vel = 0;
+  t = 0;
+  opened = calm || keep > 0.3 ? 1 : 0;
+  frame(0.016);
+  o.onLoad(1);
+
+  let [n, sum, good, ups, limit, test] = [0, 0, 0, 0, small ? 0.024 : 0.0215, null];
+  /** Too slow: try fewer pixels. Keep that only if it helped, because sometimes pixels are not the problem. */
+  const pace = (raw) => {
+    if (raw >= 0.2 || ++n <= 0) return;
+    sum += raw;
+    if (n < 45) return;
+    const av = sum / n;
+    sum = 0;
+    n = 0;
+    const set = (v) => { res = clamp(v, low, top); n = -8; size(); };
+    if (test) { if (av > test.av * 0.88) { limit = av * 1.3; set(test.res); } test = null; }
+    else if (av > limit) { good = 0; if (res > low) { test = { av, res }; set(res * 0.84); } }
+    else if (++good > 10 && res < top && ups < 2) { good = 0; ups++; set(res * 1.12); }
+  };
+  let hold = false;
+  const loop = (now) => {
+    if (dead) return;
+    raf = requestAnimationFrame(loop);
+    const raw = (now - last) / 1000;
+    last = now;
+    if (!visible) { away = true; return; }
+    if (away) { away = false; s = was = want(); }
+    const dt = clamp(raw, 0.001, 0.05);
+    fps += (1 / Math.max(raw, 0.001) - fps) * 0.05;
+    if (opened < 1) opened = Math.min(1, opened + dt / 1.5);
+    const w = want();
+    if (!hold) s += (w - s) * ease(dt, calm ? 60 : (story.weight ?? 4.6));
+    if (Math.abs(w - s) < 1e-4) s = w;
+    stage.style.cursor = hand.on && !small && under() ? 'pointer' : '';
+    try { frame(dt); } catch (err) { dead = true; console.error('[storyworld] the scene stopped:', err); return; }
+    pace(raw);
+  };
+  last = performance.now();
+  raf = requestAnimationFrame(loop);
+  const topOf = (v) => { const r = track.getBoundingClientRect(); return r.top + scrollY + (clamp(v, 0, LAST) / Math.max(1, LAST)) * (r.height - H); };
+
+  const world_ = {
+    last: LAST, kit, props,
+    /** Go there at once. For testing: engine.jump(2.5) shows the middle of a move. */
+    jump(v) { scrollTo({ top: topOf(v >= LAST ? LAST : undwell(v)), behavior: 'instant' }); s = was = clamp(v, 0, LAST); vel = 0; opened = 1; },
+    /** Scroll there. */
+    go(v) { scrollTo({ top: topOf(v), behavior: calm ? 'auto' : 'smooth' }); },
+    light(on) { if (light === on) return; light = on; setLight(); words.dirty(); },
+    get s() { return s; },
+    fps: () => fps,
+    res: () => res,
+    /** Numbers about the picture, for models and scripts that cannot look at it. See scripts/check.mjs. */
+    probe() {
+      frame(0.0001);
+      const c = document.createElement('canvas');
+      [c.width, c.height] = [64, Math.max(8, Math.round((64 * H) / W))];
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(canvas, 0, 0, c.width, c.height);
+      const px = g.getImageData(0, 0, c.width, c.height).data;
+      const lum = Array.from({ length: c.width * c.height }, (_, i) => (0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]) / 255);
+      const mean = lum.reduce((a, b) => a + b) / lum.length;
+      const sd = Math.sqrt(lum.reduce((a, b) => a + (b - mean) ** 2, 0) / lum.length);
+      const k = Math.round(s);
+      const st = stage.getBoundingClientRect();
+      const boxOf = (els) => { const r = els.flatMap((e) => { const g = document.createRange(); g.selectNodeContents(e); return [...g.getClientRects()]; }).filter((q) => q.width); return r.length ? { l: Math.min(...r.map((q) => q.left)) - st.left, t: Math.min(...r.map((q) => q.top)) - st.top, r: Math.max(...r.map((q) => q.right)) - st.left, b: Math.max(...r.map((q) => q.bottom)) - st.top } : null; };
+      const text = boxOf([...beats[k].children]);
+      /* worst-case contrast of the words against what is behind them */
+      let worst = null;
+      if (text && Math.abs(s - k) < 0.05) {
+        const ink = light ? pal.light.dim : pal.dark.dim;
+        const m = ink.match(/\w\w/g).map((v) => parseInt(v, 16) / 255);
+        const lin = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+        const Li = 0.2126 * lin(m[0]) + 0.7152 * lin(m[1]) + 0.0722 * lin(m[2]);
+        const all = [];
+        for (let y = Math.max(0, Math.floor((text.t / H) * c.height)); y < Math.min(c.height, Math.ceil((text.b / H) * c.height)); y++) for (let x = Math.max(0, Math.floor((text.l / W) * c.width)); x < Math.min(c.width, Math.ceil((text.r / W) * c.width)); x++) { const q = (y * c.width + x) * 4; const L = 0.2126 * lin(px[q] / 255) + 0.7152 * lin(px[q + 1] / 255) + 0.0722 * lin(px[q + 2] / 255); all.push((Math.max(L, Li) + 0.05) / (Math.min(L, Li) + 0.05)); }
+        all.sort((a, b) => a - b);
+        worst = all[Math.floor(all.length * 0.05)] ?? null;
+      }
+      const seen = [];
+      const [b3, q3, m4] = [new T.Box3(), V(), new T.Matrix4()];
+      for (const q of props) {
+        if (!q.g.visible || Math.abs(clamp(s, q.k, q.k + q.poses.length - 1) - s) > 0.3) continue;
+        q.g.traverse((m) => { if (m.isInstancedMesh) m.boundingBox = null; });
+        q.g.updateWorldMatrix(true, true);
+        b3.setFromObject(q.g);
+        if (b3.isEmpty()) continue;
+        const r = { l: 1e9, t: 1e9, r: -1e9, b: -1e9 };
+        const put = () => { q3.project(cam); const [x, y] = [((q3.x + 1) / 2) * W, ((1 - q3.y) / 2) * H]; r.l = Math.min(r.l, x); r.r = Math.max(r.r, x); r.t = Math.min(r.t, y); r.b = Math.max(r.b, y); };
+        /* the real outline from real points; a box round a turned thing reaches much further than the thing */
+        q.g.traverseVisible((m) => {
+          if (m.isInstancedMesh) for (let i = 0, by = Math.max(1, Math.floor(m.count / 200)); i < m.count; i += by) { m.getMatrixAt(i, m4); q3.setFromMatrixPosition(m4).applyMatrix4(m.matrixWorld); put(); }
+          else if ((m.isMesh || m.isPoints) && m.geometry.attributes.position) { const at = m.geometry.attributes.position; for (let i = 0, by = Math.max(1, Math.floor(at.count / 400)); i < at.count; i += by) { q3.fromBufferAttribute(at, i).applyMatrix4(m.matrixWorld); put(); } }
+        });
+        if (r.r < r.l) continue;
+        seen.push({ kind: q.p.kind ?? 'build', hero: !!q.hero, still: !!q.made.still, box: r });
+      }
+      return { s, beat: k, W, H, mean, sd, small: lum.map((v) => Math.round(v * 255)), text, contrast: worst, props: seen, broken: props.filter((q) => ![...q.g.position, ...q.g.quaternion, ...q.g.scale].every(Number.isFinite)).map((q) => q.p.kind ?? 'build'), fps, res, calls: gl.info.render.calls, triangles: gl.info.render.triangles };
+    },
+    dispose() {
+      dead = true;
+      cancelAnimationFrame(raf);
+      off.abort();
+      ro.disconnect();
+      io.disconnect();
+      free();
+      words.dispose();
+      const seen = new Set();
+      scene.traverse((q) => { q.geometry?.dispose(); [].concat(q.material ?? []).forEach((m) => { if (!seen.has(m)) { seen.add(m); m.dispose(); } }); if (q.isInstancedMesh) q.dispose(); });
+      trash.forEach((x) => x.dispose());
+      envs.forEach((e) => e.dispose());
+      lens.dispose();
+      gl.dispose();
+      o.tags.textContent = '';
+    },
+  };
+  return world_;
+}

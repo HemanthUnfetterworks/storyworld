@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- head --><!-- /head -->
+  <meta name="theme-color" content="#0b0e14">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./storyworld/storyworld.css">
+  <style>html,body{margin:0;background:#0b0e14}</style>
+  <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.min.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
+</head>
+<body>
+  <main id="story"><!-- storyworld --><!-- /storyworld --></main>
+  <script type="module">
+    import { mount } from './storyworld/mount.js';
+    import story from './story.js';
+    mount(document.getElementById('story'), story);
+  </script>
+</body>
+</html>
