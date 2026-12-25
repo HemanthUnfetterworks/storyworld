@@ -3,6 +3,8 @@
   "description": "Reads a project, finds the story behind it, and tells it as a cinematic scroll-driven 3D website or as a video with music and voiceover, with a theme of its own: moving camera, clouds, textures, thread, weightless objects, liquid pointer and living text.",
   "version": "1.2.0",
   "author": { "name": "Storyworld contributors" },
+  "homepage": "https://unfetterworks.com/skills/storyworld",
+  "repository": "https://github.com/HemanthUnfetterworks/storyworld",
   "license": "MIT",
-  "keywords": ["3d", "threejs", "webgl", "scrollytelling", "landing-page", "storytelling", "animation", "website", "design"]
+  "keywords": ["3d", "threejs", "webgl", "scrollytelling", "landing-page", "storytelling", "animation", "website", "design", "claude-code", "agent-skill", "scroll-animation", "3d-website"]
 }

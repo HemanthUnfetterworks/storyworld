@@ -2,7 +2,9 @@
 
 **Say "make a 3D story site for this project", or "make a launch video". It asks whether to take care of everything or let you choose. Then you get a story, not a list of features.**
 
-Storyworld is a skill for AI coding tools. It reads your project, finds the story behind it, and tells it as a website you scroll through, as a video with music and a voice, or as both: one continuous 3D world with a moving camera, clouds, light, real textures, a thread that runs from the first line to the last button, objects without gravity, air that moves like a liquid under the pointer, and words that bend.
+Storyworld is a free, open source skill for Claude Code, Codex, Gemini CLI and other AI coding tools. It reads your project, finds the story behind it, and tells it as a website you scroll through, as a video with music and a voice, or as both: one continuous 3D world with a moving camera, clouds, light, real textures, a thread that runs from the first line to the last button, objects without gravity, air that moves like a liquid under the pointer, and words that bend.
+
+**[See it live](https://unfetterworks.com/skills)** · [About Storyworld](https://unfetterworks.com/skills/storyworld) · [Scroll through a theme](https://unfetterworks.com/skills/themes/noir)
 
 ![Six moments from the example site](docs/preview.jpg)
 
@@ -122,7 +124,7 @@ These are the ten starting themes, all telling the **same story file**. A theme 
 | **toybox** | cartoon with outlines | hops, close to the floor |
 | **tide** | glass and pearl under water | sinks and floats |
 
-Scroll through all of them: `node skills/storyworld/scripts/serve.mjs .`, then open <http://localhost:4321/examples/themes/>.
+Scroll through one online: [cinema](https://unfetterworks.com/skills/themes/cinema), [noir](https://unfetterworks.com/skills/themes/noir), [garden](https://unfetterworks.com/skills/themes/garden), [arcade](https://unfetterworks.com/skills/themes/arcade). Or all of them on your computer: `node skills/storyworld/scripts/serve.mjs .`, then open <http://localhost:4321/examples/themes/>.
 
 ### Change it yourself
 
@@ -264,6 +266,10 @@ Changed something in Storyworld itself? `node tests/run.mjs` checks it.
 - A page is about 1 MB of code (engine 220 KB, three.js 830 KB), roughly 290 KB when the host compresses it. The words show before any of it has loaded.
 - Look at the result on a real phone and in Safari before you publish. The check uses Chrome only.
 - Stories come from what is in your project. Read them before you publish: you know what is true.
+
+## Only one model to move?
+
+[Scroll-driven 3D](https://github.com/HemanthUnfetterworks/scroll-driven-3d) is the small one: it makes a single 3D model turn, fly or come apart as people scroll.
 
 ## Licence
 
