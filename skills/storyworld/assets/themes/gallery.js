@@ -1,0 +1,22 @@
+export default {
+  name: 'gallery',
+  about: 'A white room with a polished floor. One object, soft daylight, thin letters, a camera that walks round it slowly.',
+  fits: 'product minimal calm clean design studio premium hardware skincare furniture portfolio elegant quiet simple light shop',
+  mode: 'light',
+  palette: { accent: '#2348ff', colors: ['#5f7dff', '#c98d52', '#7fa7b8', '#d8cbb6'], light: { bg: '#f4f5f6', fg: '#121316', dim: '#4a4d55' }, dark: { bg: '#17181b', fg: '#f5f6f7', dim: '#c3c6cc' } },
+  air: { light: { base: '#eceef0', tint: 0.4, key: '#ffffff' }, dark: { base: '#17181b', tint: 0.35 } },
+  fonts: { heading: '"Helvetica Neue", "Segoe UI Variable Display", Arial, sans-serif', body: '"Helvetica Neue", "Segoe UI", Arial, sans-serif' },
+  type: { weight: 300, spacing: '-.045em', line: 1.02, size: 0.92 },
+  ui: { button: 'line', radius: 99, rail: 'bars' },
+  letters: 'rise',
+  light: { lamps: 'softbox', power: 1.1, rim: 0.6, fill: 1.35, shine: 1.25, shadow: 10, from: [-2.4, 7.4, 4.6] },
+  finish: { kind: 'film', saturation: 0.95, contrast: 1.03, vignette: 0.25 },
+  effects: { glass: 0, grain: 0.25, glow: 0.3, focus: 1.3, fluid: 0.35 },
+  camera: { travel: 'across', cycle: ['front', 'close', 'left', 'long', 'right'], move: 'walk', hold: 'sway', weight: 3, linger: 0.9, kick: 0, moves: { walk: { turn: 34, back: 1.6 } } },
+  worlds: {
+    before: { smoke: 0, wash: 1, ground: { kind: 'floor', gloss: 0.5, color: '#d9dde1', color2: '#bcc3ca' } },
+    crowd: { smoke: 0, wash: 1, ground: { kind: 'floor', gloss: 0.5, color: '#d9dde1', color2: '#bcc3ca' }, scenery: { kind: 'plinth', layout: 'field', count: 22, color: '#c9cfd6' } },
+    turn: { smoke: 0, wash: 1, ground: { kind: 'floor', gloss: 0.6, color: '#d9dde1', color2: '#bcc3ca' }, scenery: { kind: 'arch', layout: 'ring', count: 5, color: '#e6e8ea', size: [4.6, 5.6] } },
+    after: { smoke: 0, wash: 1, ground: { kind: 'floor', gloss: 0.6, color: '#d9dde1', color2: '#bcc3ca' }, scenery: { kind: 'pillar', layout: 'avenue', count: 12, color: '#dfe2e5', look: 'plastic' } },
+  },
+};

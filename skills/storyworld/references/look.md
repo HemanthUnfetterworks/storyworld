@@ -1,6 +1,6 @@
 # Looking at it, and making it better
 
-`check.mjs` writes contact sheets: every beat and every middle of a move, on desktop and phone, dark and light, with a moving pointer, with reduced motion, and without WebGL. Look at all of them. Then judge like a director, not a tester.
+`check.mjs` (and `go.mjs`, which runs it) writes contact sheets: every beat and every middle of a move, on desktop and phone, dark and light, with a moving pointer, with reduced motion, and without WebGL. Look at all of them. Then judge like a director, not a tester.
 
 ## Questions for each beat
 
@@ -21,6 +21,9 @@
 | Words are on top of the prop | `side: 'right'`, or `at: [0.6, 0, 0]`, or smaller |
 | Prop cut off at the edge | smaller, or `shot: 'wide'` |
 | Cut off on phones only | keep `at` x between -1.2 and 1.2 |
+| It could be any site | Not the story, the theme: another camera, other light, one place of its own (`themes.md`) |
+| The camera feels the same all the way | `move` on the turn only: `'orbit'`, `'crane'`, `'whip'`; `hold: 'still'` before it |
+| It makes you dizzy | `move: 'glide'`, `hold: 'still'`, camera `kick: 0`, `roll: 0` |
 | Colours feel random | Set `tint` on each beat: one colour for before, one for the turn, one for after |
 | Too loud | `effects: { fluid: 0.4, glow: 0.7 }`, one `drift`, not two |
 | Too quiet at the turn | New world, `letters: 'scatter'`, a swarm that changes form, `shot: 'hero'` |
@@ -37,6 +40,7 @@ Quiet, build, turn, breathe, land. For seven beats: near and still, further away
 
 - [ ] every contact sheet opened, both sizes, both themes the site uses
 - [ ] `check.mjs` without FAIL; every WARN fixed or explained
+- [ ] the theme has a name and a reason, and the first picture would not fit another project
 - [ ] titles alone tell the story
 - [ ] each fact has a source file
 - [ ] buttons go to real places

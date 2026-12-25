@@ -1,0 +1,23 @@
+export default {
+  name: 'toybox',
+  about: 'A cartoon made of shiny blocks. Flat colours, dark outlines, rounded letters, a camera close to the floor.',
+  fits: 'kids education game app mobile consumer cheerful learning toy social fun friendly pets party beginner colourful',
+  mode: 'light',
+  palette: { accent: '#ff4b3e', colors: ['#3fb6ff', '#ffc933', '#ff7fb0', '#48d08a'], light: { bg: '#fff4c9', fg: '#25195c', dim: '#4b3f85' }, dark: { bg: '#25195c', fg: '#fffbe9', dim: '#dcd5ff' } },
+  air: { light: { base: '#fff4c9', tint: 1.25 }, dark: { base: '#25195c', tint: 0.7 } },
+  fonts: { heading: 'ui-rounded, "Arial Rounded MT Bold", "Nunito", "Varela Round", system-ui, sans-serif', body: 'ui-rounded, "Nunito", system-ui, sans-serif' },
+  type: { weight: 900, spacing: '-.035em', line: 0.96, size: 1.02 },
+  ui: { radius: 14 },
+  letters: 'scatter',
+  light: { lamps: 'softbox', power: 1.25, fill: 1.4, rim: 0.4 },
+  finish: { kind: 'poster', size: 6, saturation: 1.42, exposure: 1.05, vignette: 0 },
+  effects: { glass: 0, grain: 0, glow: 0.3, focus: 0 },
+  swap: { stone: 'candy', steel: 'candy', clay: 'candy', rubber: 'candy', plastic: 'candy' },
+  camera: { travel: 'across', cycle: ['low', 'fish', 'right', 'hero', 'left'], move: 'hop', hold: 'float', weight: 5.6, moves: { hop: { up: 1.9, back: 1.2, lens: 6 } } },
+  worlds: {
+    before: { smoke: 0, wash: 1, ground: { kind: 'floor', gloss: 0, color: '#ffd968', color2: '#ffc933' }, scenery: { kind: 'dome', layout: 'field', count: 14, colors: ['#48d08a', '#3fb6ff'] } },
+    crowd: { smoke: 0, bands: 1, ground: { kind: 'steps', color: '#ff9cc2', color2: '#ff5f8f', height: 2.4 }, scenery: { kind: 'cube', layout: 'field', count: 44, colors: ['#3fb6ff', '#ffc933', '#ff4b3e', '#48d08a'], size: [0.7, 1.7] } },
+    turn: { smoke: 0, wash: 1, halo: 1, drift: { kind: 'bead', count: 60 } },
+    after: { smoke: 0, wash: 1, halo: 0.9, ground: { kind: 'hills', color: '#6fe0a0', color2: '#2fb574', height: 1.8 }, scenery: { kind: 'pine', layout: 'field', count: 34, colors: ['#2fb574', '#ff7fb0', '#48d08a'] } },
+  },
+};

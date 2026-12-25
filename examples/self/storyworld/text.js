@@ -17,6 +17,12 @@ export const LETTERS = {
   wave: (e, dir, r, k) => ({ y: Math.sin((1 - e) * 5 + k * 7) * (1 - e) * 0.5, a: ss(0, 0.6, e) }),
   /** spread wide, then close up */
   wide: (e, dir, r, k) => ({ x: (1 - e) * (k - 0.5) * 4, a: ss(0.05, 0.8, e) }),
+  /** fall in from above and stand still, last letter last */
+  drop: (e, dir) => ({ y: -(1 - e) * 1.6 * dir, a: ss(0, 0.5, e) }),
+  /** one after another, at once, like a typewriter */
+  type: (e) => ({ a: e > 0.5 ? 1 : 0 }),
+  /** the whole line slides in from the side */
+  slide: (e, dir) => ({ x: (1 - e) * 1.4 * dir, a: ss(0, 0.7, e) }),
   none: null,
 };
 
@@ -44,8 +50,8 @@ export function splitHeading(h, seed = 1) {
 }
 
 /** d: how far the story is from this beat (negative: arriving). intro: 0..1, plays once when the page opens on this beat. */
-export function poseLetters(chars, name, d, intro = 1) {
-  const f = LETTERS[name];
+export function poseLetters(chars, how, d, intro = 1) {
+  const f = typeof how === 'function' ? how : LETTERS[how];
   if (!f || !chars.length) return;
   const all = Math.min(clamp((0.36 - Math.abs(d)) / 0.2), intro);
   const dir = d > 0 ? -1 : 1;

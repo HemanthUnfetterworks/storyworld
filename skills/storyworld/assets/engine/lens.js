@@ -23,14 +23,14 @@ export function makeLens(gl, small, near, far) {
   const num = (value) => ({ value });
   const col = (c = '#000') => ({ value: new T.Color(c) });
   const back = mk(BACK, {
-    ...screen, uBase: col(), uA: col(), uB: col(), uSmoke: num(1), uRays: num(0), uSun: num(0), uStars: num(0), uAurora: num(0),
+    ...screen, uBase: col(), uA: col(), uB: col(), uSmoke: num(1), uRays: num(0), uSun: num(0), uStars: num(0), uAurora: num(0), uWash: num(0), uPaper: num(0), uGrid: num(0), uHalo: num(0), uBands: num(0),
     uDrift: v2(), uSunP: { value: new T.Vector2(0.68, 0.42) },
   });
   const down = mk(DOWN, { uMap: num(null), uPx: v2() });
   const up = mk(UP, { uMap: num(null), uAdd: num(null), uPx: v2() });
   const fin = mk(FINAL, {
     ...screen, uMap: num(main.texture), uDepth: num(main.depthTexture), uSoft: num(downs[0].texture), uBloom: num(ups[0].texture), uSmudge: num(smudge.texture),
-    uNear: num(near), uFar: num(far), uFocus: num(5), uBlur: num(1), uGlowAmt: num(1), uDirt: num(0.6), uVel: num(0), uGrain: num(0.034), uDot: num(0), uPx: v2(),
+    uNear: num(near), uFar: num(far), uFocus: num(5), uBlur: num(1), uGlowAmt: num(1), uDirt: num(0.6), uVel: num(0), uGrain: num(0.034), uDot: num(0), uPx: v2(), uVig: num(1), uDuo: num(0), uKeep: num(0), uKeepC: col(), uFade: num(0), uKind: num(0), uCell: num(6), uAmt: num(1), uGrade: { value: new T.Vector4(1, 1, 1, 0) }, uDuoA: col(), uDuoB: col('#fff'),
     uWords: num(null), uWBox: { value: new T.Vector4(0, 0, 1, 1) }, uWOn: num(0), uWInk: col(), uWDim: col(), uBg: col(), uShade: { value: new T.Vector4(1, 0, 0, 0) }, uText: { value: new T.Vector4(0, 0, 0, 0) }, uTextA: num(0), uTint: col(),
   });
 

@@ -1,0 +1,23 @@
+export default {
+  name: 'arcade',
+  about: 'Big square pixels, a neon floor grid, a striped sun. The camera whips round corners.',
+  fits: 'game retro pixel arcade hackathon crypto score fun fast 8-bit synthwave competition streaming leaderboard nostalgic',
+  mode: 'dark',
+  palette: { accent: '#00f0c8', colors: ['#ff2e88', '#6a3cff', '#00f0c8', '#ffd400'], dark: { bg: '#0b0620', fg: '#fff8ff', dim: '#d9cdf5' }, light: { bg: '#efe9ff', fg: '#1b0f45', dim: '#46377a' } },
+  air: { dark: { base: '#0b0620', tint: 1.25 }, light: { base: '#efe9ff' } },
+  fonts: { heading: '"Courier New", "Cascadia Mono", Courier, monospace', body: '"SF Mono", Menlo, Consolas, monospace' },
+  type: { weight: 700, spacing: '-.07em', case: 'upper', size: 0.92, line: 0.96, text: 0.9 },
+  ui: { radius: 0, rail: 'squares' },
+  letters: 'type',
+  light: { lamps: 'strips', rim: 1.7 },
+  finish: { kind: 'dither', size: 3, saturation: 1.3 },
+  effects: { glass: 0, focus: 0, glow: 1.5, grain: 0 },
+  swap: { clay: 'candy', stone: 'plastic', paper: 'plastic' },
+  camera: { travel: 'spiral', cycle: ['hero', 'right', 'fish', 'left', 'low'], move: 'whip', hold: 'float', weight: 7.4, kick: 1.8, moves: { loop: { turn: 360, roll: 8, snap: 0.3 } } },
+  worlds: {
+    before: { smoke: 0.4, stars: 1, ground: { kind: 'grid', color: '#0b0620', line: '#6a3cff' } },
+    crowd: { smoke: 0.6, drift: { kind: 'pixel', count: 110 }, scenery: { kind: 'cube', layout: 'sky', count: 30, colors: ['#ff2e88', '#6a3cff', '#00f0c8'], look: 'glow', size: [0.3, 0.9] } },
+    turn: { smoke: 0.3, halo: 1, ground: { kind: 'grid', color: '#12082f', line: '#ff2e88' } },
+    after: { smoke: 0.2, stars: 0.8, halo: 1, ground: { kind: 'grid', color: '#0b0620', line: '#00f0c8' }, scenery: { kind: 'block', layout: 'skyline', count: 40, color: '#2a1470', look: 'plastic' } },
+  },
+};

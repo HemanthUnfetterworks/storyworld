@@ -6,6 +6,7 @@
  */
 import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync, existsSync } from 'node:fs';
 import { basename, extname, join, relative, resolve } from 'node:path';
+import { rank as fits, themes } from './theme.mjs';
 
 const args = process.argv.slice(2);
 const outAt = args.indexOf('--out');
@@ -28,6 +29,7 @@ const rel = (f) => relative(root, f);
 const read = (f, max = 300_000) => { try { return statSync(f).size > max * 4 ? '' : readFileSync(f, 'utf8').slice(0, max); } catch { return ''; } };
 const json = (f) => { try { return JSON.parse(read(join(root, f))); } catch { return null; } };
 const L = [];
+if (!existsSync(root)) { console.error(`There is no folder ${root}`); process.exit(1); }
 const say = (...x) => L.push(...x);
 const count = (list) => { const m = new Map(); for (const x of list) m.set(x, (m.get(x) ?? 0) + 1); return [...m].sort((a, b) => b[1] - a[1]); };
 const test = (f) => /(^|\/)(tests?|__tests__|spec|fixtures|stories|e2e|examples?|mocks?)\//i.test(rel(f)) || /\.(test|spec|stories)\./.test(f);
@@ -49,7 +51,7 @@ say(`- code: ${ext.map(([e, n]) => `${e} ${n}`).join(', ') || 'none found'}`, ''
 
 /* ---- its own words ---- */
 const readmes = files.filter((f) => /^readme(\.\w+)?$/i.test(basename(f))).sort((a, b) => a.split('/').length - b.split('/').length);
-if (readmes[0]) say(`## ${rel(readmes[0])} (start)`, '', '```text', read(readmes[0]).replace(/<!--[\s\S]*?-->/g, '').replace(/!\[[^\]]*\]\([^)]*\)|<img[^>]*>/g, '').replace(/```/g, "'''").split('\n').filter((l, i, a) => l.trim() || a[i - 1]?.trim()).slice(0, 110).join('\n'), '```', '');
+if (readmes[0]) say(`## ${rel(readmes[0])} (start)`, '', '```text', read(readmes[0]).replace(/<!--[\s\S]*?-->/g, '').replace(/<table[\s\S]*?<\/table>/gi, '').replace(/\[?!\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])(?:\](?:\([^)]*\)|\[[^\]]*\]))?/g, '').replace(/<\/?[a-z][^>]*>/gi, '').replace(/```/g, "'''").split('\n').filter((l, i, a) => l.trim() || a[i - 1]?.trim()).slice(0, 110).join('\n'), '```', '');
 const docs = files.filter((f) => /\.(md|mdx|txt)$/i.test(f) && !readmes.includes(f) && !test(f));
 const wanted = docs.sort((a, b) => score(b) - score(a)).slice(0, 14);
 function score(f) { const n = rel(f).toLowerCase(); return (/(about|story|mission|vision|manifesto|pitch|brand|position|persona|faq|overview|intro|why|product|landing|listing)/.test(n) ? 10 : 0) + (/(changelog|release)/.test(n) ? 4 : 0) - n.split('/').length; }
@@ -103,7 +105,7 @@ const fonts = [...new Set([...[...styleText.matchAll(/font-family\s*:\s*([^;}{]{
 const fontFiles = files.filter((f) => /\.(woff2?|ttf|otf)$/i.test(f));
 if (fonts.length || fontFiles.length) say('## Fonts', '', ...fonts.slice(0, 12).map((f) => `- ${f}`), ...fontFiles.slice(0, 10).map((f) => `- file: ${rel(f)}`), '');
 const modes = [/data-theme/.test(code + styleText) && 'data-theme attribute', /\.dark\b|darkMode/.test(code + styleText) && '.dark class', /prefers-color-scheme/.test(code + styleText) && 'prefers-color-scheme'].filter(Boolean);
-say(`## Light and dark`, '', `- ${modes.join(', ') || 'no switch found: pick one with story.theme'}`, '');
+say(`## Light and dark`, '', `- ${modes.join(', ') || 'no switch found: pick one with mode in the theme'}`, '');
 
 /* ---- its pictures ---- */
 const bytes = (f, n) => { const b = Buffer.alloc(n); const h = openSync(f, 'r'); try { return b.subarray(0, readSync(h, b, 0, n, 0)); } finally { closeSync(h); } };
@@ -127,6 +129,19 @@ else say('## Pictures', '', '- None. Draw what the project really shows: use the
 const models = files.filter((f) => /\.(glb|gltf)$/i.test(f));
 const media = files.filter((f) => /\.(mp4|webm|mp3|ogg|wav)$/i.test(f));
 if (models.length || media.length) say('## 3D models, films, sound', '', ...[...models, ...media].slice(0, 20).map((f) => `- ${rel(f)} (${Math.round(statSync(f).size / 1024)} KB)`), '');
+
+/* ---- what kind of theme ---- */
+const about = [pkg.description, pkg.keywords?.join(' '), basename(root), readmes[0] && read(readmes[0], 6000), ...uniq.slice(0, 40).map(([, c]) => c)].filter(Boolean).join(' ');
+const near = fits(await themes(), about).filter((q) => q.hits.length).slice(0, 4);
+const bgs = [...styleText.matchAll(/(?:--(?:background|bg|page|canvas|surface)[\w-]*|(?:html|body)\b[^{}]*\{[^}]*?background(?:-color)?)\s*:\s*(#[0-9a-f]{3,8}\b)/gi)].map((m) => hexOf(m[1]));
+/* body { background: var(--desk) }: follow it */
+for (const m of styleText.matchAll(/(?:html|body)\b[^{}]*\{[^}]*?background(?:-color)?\s*:\s*var\((--[\w-]+)/gi)) { const v = styleText.match(new RegExp(`${m[1]}\\s*:\\s*(#[0-9a-f]{3,8}\\b)`, 'i')); if (v) bgs.unshift(hexOf(v[1])); }
+const bright8 = (h) => [1, 3, 5].reduce((a, i) => a + parseInt(h.slice(i, i + 2), 16), 0) / 3;
+say('## For the theme', '');
+say(`- ground: ${bgs.length ? `${[...new Set(bgs)].slice(0, 5).join(', ')} (first one is ${bright8(bgs[0]) > 128 ? 'light' : 'dark'})` : 'no background colour found'}`);
+say(`- strongest colours: ${bright.slice(0, 5).map(([h]) => h).join(', ') || 'none: choose them from what the project is about, and say so'}`);
+say(`- starting themes that share words with it: ${near.map((q) => `${q.name} (${q.hits.slice(0, 6).join(', ')})`).join('; ') || 'none'}. Words only hint: choose by what the story should feel like.`, '');
+if (files.length < 3) say('## Almost nothing here', '', 'There is no project to read, only what the person said. That is enough: see "Only an idea" in references/request.md. Use no numbers, customers or quotes, and make the props from what the idea is about.', '');
 
 const text = L.join('\n');
 if (out) { writeFileSync(out, text); console.log(`Wrote ${out} (${text.length} characters)`); } else console.log(text);

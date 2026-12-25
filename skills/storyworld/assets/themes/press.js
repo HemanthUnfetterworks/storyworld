@@ -1,0 +1,26 @@
+export default {
+  name: 'press',
+  about: 'A screen-printed poster. Three inks in dots, flat paper, one big disc, heavy wide letters, a camera that walks sideways.',
+  fits: 'magazine event festival print poster loud community food market open source publishing art culture bold playful',
+  mode: 'light',
+  palette: { accent: '#f0386b', colors: ['#1f5fe0', '#f0386b', '#ffb000', '#0a9e78'], light: { bg: '#eef0e9', fg: '#15143a', dim: '#33325a' }, dark: { bg: '#15143a', fg: '#f6f4ea', dim: '#d5d2ea' } },
+  air: { light: { base: '#eef0e9', tint: 0.9 }, dark: { base: '#15143a' } },
+  fonts: { heading: 'Futura, "Century Gothic", "Bahnschrift", "Trebuchet MS", sans-serif', body: 'Futura, "Century Gothic", "Trebuchet MS", sans-serif' },
+  type: { weight: 800, spacing: '-.035em', line: 0.94, size: 0.94 },
+  ui: { radius: 0, rail: 'squares' },
+  letters: 'slide',
+  light: { lamps: 'softbox', power: 1.15, rim: 0.5, fill: 1.2 },
+  finish: { kind: 'print', size: 5, saturation: 1.35, contrast: 1.12, vignette: 0 },
+  effects: { glass: 0, grain: 0.4, glow: 0.3, focus: 0 },
+  swap: { steel: 'plastic', gold: 'plastic', chrome: 'plastic', velvet: 'clay' },
+  camera: {
+    travel: 'across', cycle: ['long', 'left', 'long', 'right', 'high'], hold: 'still', weight: 6, move: 'pan', linger: 0.9, roll: 1.5,
+    moves: { pan: { back: 1.2, snap: 0.5 } },
+  },
+  worlds: {
+    before: { smoke: 0, paper: 1, halo: 1 },
+    crowd: { smoke: 0, bands: 1, drift: { kind: 'card', count: 26, look: 'paper' } },
+    turn: { smoke: 0, paper: 1, halo: 1, scenery: { kind: 'stone', layout: 'field', count: 18, colors: ['#1f5fe0', '#ffb000'], size: [0.5, 1.7] } },
+    after: { smoke: 0, bands: 1, ground: { kind: 'hills', color: '#0a9e78', color2: '#1f5fe0', height: 1.4 } },
+  },
+};

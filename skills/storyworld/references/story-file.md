@@ -1,6 +1,6 @@
 # story.js: every option
 
-One file, one `export default { … }`. Anything not listed here does nothing, and `lint.mjs` will say so.
+One file, one `export default { … }`. How it looks lives beside it in `theme.js` (`themes.md`). Anything not listed here does nothing, and `lint.mjs` will say so.
 
 ## The story
 
@@ -8,18 +8,17 @@ One file, one `export default { … }`. Anything not listed here does nothing, a
 |---|---|---|
 | `title`, `description` | browser tab, search engines | |
 | `lang` | `'en'`, `'de'`… | `'en'` |
-| `theme` | `'dark'`, `'light'`, `'auto'` (follows `data-theme`, a `.dark`/`.light` class on `<html>`, or the system) | `'auto'` |
+| `theme` | `import theme from './theme.js'`, then `theme`: style, camera and worlds, see `themes.md` | |
+| `mode` | `'dark'`, `'light'`, `'auto'` (follows `data-theme`, a `.dark`/`.light` class on `<html>`, or the system) | the theme's |
+| `camera`, `worlds` | change parts of the theme's for this story, same keys | |
 | `palette` | `{ accent: '#hex', colors: ['#hex', …3 to 5] }`, optional `dark` and `light`: `{ bg, fg, dim }` | |
 | `fonts` | `{ heading: 'Inter, sans-serif', body: '…' }`. Load the font in the page yourself. `var(--x)` works. | system |
 | `world` | the default place, see Worlds | `'studio'` |
 | `letters` | how titles arrive, see Letters | `'rise'` |
-| `travel` | `'into'` deeper and deeper, `'down'` a descent, `'up'` a climb, `'across'` a walk to the right | `'into'` |
-| `thread` | `{}` or `{ color: '#hex' }`: a strand of yarn that links the beats and lights the way. Leave it out if nothing in the story connects. | off |
+| `thread` | `{}` or `{ color: '#hex', width: 1 }`: a strand of yarn that links the beats and lights the way. Leave it out if nothing in the story connects. | off |
 | `drift` | small things in the air everywhere: `'paper'` or `{ kind, count, color, colors, amount }` | |
 | `hero` | one prop that stays for the whole story, with one pose per beat: `{ kind, …, stops: [{}, { at, turn, size }, …] }` | |
 | `effects` | `{ fluid: 0.75, glow: 1, grain: 1, glass: 0.6, focus: 1, dots: 0, words: true, gravity: true }`. `dots: 3` draws everything in ordered dither, 3 pixels a cell. | as shown |
-| `weight` | how heavy the scroll feels: 2.5 slow, 4.6, 8 quick | `4.6` |
-| `pace` | screens of scrolling per beat | `1` |
 | `embedded` | `true` when it sits inside another page | `false` |
 | `rail` | `false` hides the dots on the right | |
 | `sound` | `{ src: 'calm.mp3', volume: 0.35 }`: adds a Sound button. Never plays by itself. | |
@@ -33,13 +32,14 @@ One file, one `export default { … }`. Anything not listed here does nothing, a
   text: 'One or two short sentences.',
   side: 'right',                // where the words are: 'left' (default), 'right', 'center' (at the bottom)
   world: 'deep', shot: 'low', tint: '#2f6bff', letters: 'blur',
+  move: 'crane', hold: 'breathe',   // how the camera comes here, and what it does while people read
   props: [ … ],
   stay: true,                   // the camera stays at the place of the beat before
   actions: [{ label: 'Get it', href: '/download' }, { label: 'Again', go: 0 }],   // go: beat number or id
 }
 ```
 
-Also: `kicker` (a small line above the title), `html` (extra trusted HTML under the text), `ground`, `drift`, `clouds`, `smoke`, `rays`, `sun`, `stars`, `aurora` (change one value of the world), `mood` / `lightMood` (`{ base, a, b, key }`, all four light colours by hand), `build` and `step` (your own scene, `go-further.md`).
+Also: `kicker` (a small line above the title), `html` (extra trusted HTML under the text), `ground`, `scenery`, `drift`, `clouds`, `smoke`, `rays`, `sun`, `stars`, `aurora`, `wash`, `paper`, `grid`, `halo`, `bands` (change one value of the world), `mood` / `lightMood` (`{ base, a, b, key }`, all four light colours by hand), `build` and `step` (your own scene, `go-further.md`).
 
 **Tint** is one colour or two. Without it, beats go through `palette.colors`. Set it on purpose: it is the feeling of the beat.
 
@@ -56,12 +56,20 @@ Also: `kicker` (a small line above the title), `html` (extra trusted HTML under 
 | `dunes` | sand and sun: long way, emptiness, patience |
 | `aurora` | curtains of light over water: wonder, the turn |
 | `lake` | dark reflecting water: night, quiet, thinking |
+| `peaks` | a mountain range under stars: effort, distance |
+| `gallery` | polished floor and pillars, clean light: one thing, looked at closely |
+| `city` | towers in haze: many people, scale, work |
+| `forest` | pines and light between them: search, calm, getting lost |
+| `page` | flat paper: drawing, print, thinking |
+| `before`, `crowd`, `turn`, `after` | the four parts of a story. Each theme has its own places for them. Prefer these: the story can then change its theme. |
 
-`ground` alone: `grass`, `crystals`, `dunes`, `water`. `drift`: `bubble`, `splinter`, `rock`, `paper`, `leaf`, `petal`, `coin`, `pixel`, `bead`, or any shape.
+`ground`, `scenery` and `drift` with all their options, and places of your own: `themes.md`.
 
-**Shots:** `front`, `left`, `right`, `low` (looks up, feels big), `high`, `top`, `over` (over the shoulder), `close`, `wide`, `hero` (low and near, strong). Or `[right, up, back, lens]`, like `[0.5, -1, 6, 40]`. Leave it out and the shots vary by themselves.
+**Shots:** `front`, `left`, `right`, `low` (looks up, feels big), `high`, `top`, `over` (over the shoulder), `close`, `wide`, `hero` (low and near, strong), `long` (far away, flat, calm), `fish` (very near, huge), `tilt` (leaning). Or `[right, up, back, lens, roll]`, like `[0.5, -1, 6, 40, 0]`. Leave it out and the theme's shots follow each other.
 
-**Letters:** `rise`, `scatter`, `blur`, `flip`, `wave`, `wide`, `none`.
+**Moves:** `glide`, `crane`, `dive`, `under`, `pull`, `push`, `swing`, `orbit`, `whip`, `roll`, `zoom`. **Holds:** `drift`, `still`, `sway`, `breathe`, `float`, `hand`. Your own: `themes.md`. Give the turn a move no other beat has.
+
+**Letters:** `rise`, `scatter`, `blur`, `flip`, `wave`, `wide`, `drop`, `type`, `slide`, `none`.
 
 ## A prop
 

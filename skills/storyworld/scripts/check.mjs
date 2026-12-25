@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 /**
  * Look at every beat, and measure what can be measured.
- *   node check.mjs http://localhost:4321 [--out folder] [--quick] [--theme dark|light|both]
+ *   node check.mjs http://localhost:4321 [--out folder] [--quick] [--beats 2,3] [--theme dark|light|both]
+ * --beats: only these, and the way to and from them. For looking again after a change.
  * Needs Chrome, Edge or Chromium, and puppeteer-core (npm i -D puppeteer-core, or run it from a folder that has it).
  * Prints PASS / WARN / FAIL lines, and writes contact sheets as pictures. --quick: only the desktop beats.
  */
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -15,12 +17,13 @@ const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : arg
 const page0 = args.find((a) => /^https?:/.test(a));
 if (!page0) { console.error('Usage: node check.mjs http://localhost:4321'); process.exit(2); }
 const out = resolve(opt('out', 'storyworld-check'));
-const quick = args.includes('--quick');
-const themes = { both: ['dark', 'light'], dark: ['dark'], light: ['light'] }[opt('theme', quick ? 'dark' : 'both')];
+const only = opt('beats')?.split(',').map(Number);
+const quick = args.includes('--quick') || !!only;
+let themes = { both: ['dark', 'light'], dark: ['dark'], light: ['light'] }[opt('theme', quick ? 'dark' : 'both')];
 
 let puppeteer;
-for (const from of [process.cwd() + '/', import.meta.url]) { try { puppeteer = (await import(pathToFileURL(createRequire(from).resolve('puppeteer-core')).href)).default; break; } catch { /* next */ } }
-if (!puppeteer) { console.error('puppeteer-core is missing. In any folder: npm i puppeteer-core, then run this script from there.'); process.exit(2); }
+for (const from of [process.cwd() + '/', import.meta.url, join(homedir(), '.cache/storyworld/')]) { try { puppeteer = (await import(pathToFileURL(createRequire(from).resolve('puppeteer-core')).href)).default; break; } catch { /* next */ } }
+if (!puppeteer) { console.error('puppeteer-core is missing. Run this once, it stays out of your project:\n  npm i --prefix ~/.cache/storyworld puppeteer-core'); process.exit(2); }
 const { env, platform } = process;
 const chrome = [env.CHROME_PATH, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/snap/bin/chromium', `${env['PROGRAMFILES']}\\Google\\Chrome\\Application\\chrome.exe`, `${env['PROGRAMFILES(X86)']}\\Google\\Chrome\\Application\\chrome.exe`, `${env['PROGRAMFILES(X86)']}\\Microsoft\\Edge\\Application\\msedge.exe`].find((p) => p && existsSync(p));
 if (!chrome) { console.error('No Chrome found. Set CHROME_PATH.'); process.exit(2); }
@@ -33,6 +36,15 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const tally = { PASS: 0, WARN: 0, FAIL: 0 };
 const say = (kind, text) => { tally[kind]++; console.log(`${kind}  ${text}`); };
 const overlap = (a, b) => (a && b ? Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t)) : 0);
+/** How much a prop differs from the picture around it: brightness inside its box against a rim outside, and the change inside. */
+const stands = (n, c) => {
+  const w = 64; const h = n.small.length / w; const [l, r, t, b] = [c.l / n.W * w, c.r / n.W * w, c.t / n.H * h, c.b / n.H * h];
+  const [inn, out_] = [[], []];
+  n.small.forEach((v, i) => { const [x, y] = [i % w + 0.5, Math.floor(i / w) + 0.5]; if (x > l && x < r && y > t && y < b) inn.push(v / 255); else if (x > l - 4 && x < r + 4 && y > t - 4 && y < b + 4) out_.push(v / 255); });
+  if (inn.length < 12 || out_.length < 6) return 1;
+  const mean = (a) => a.reduce((p, q) => p + q, 0) / a.length; const m = mean(inn);
+  return Math.max(Math.abs(m - mean(out_)), Math.sqrt(mean(inn.map((v) => (v - m) ** 2))));
+};
 const area = (a) => Math.max(1, (a.r - a.l) * (a.b - a.t));
 
 async function visit(browser, { name, w, h, theme, calm }) {
@@ -50,8 +62,10 @@ async function visit(browser, { name, w, h, theme, calm }) {
   await p.evaluate(() => { document.querySelector('.sw')?.scrollIntoView(); scrollBy(0, 1); });
   const ok = await p.waitForFunction(() => document.querySelector('.sw-on,.sw-plain') && window.__storyworld, { timeout: 90_000 }).then(() => true, () => false);
   const took = Date.now() - t0;
-  const state = await p.evaluate(() => ({ on: !!document.querySelector('.sw-on'), last: window.__storyworld?.last }));
-  if (!ok || !state.on) { say('FAIL', `${name}: the scene did not start. ${errors[0] ?? ''}${/127\.0\.0\.1/.test(url) ? ' Try http://localhost instead of 127.0.0.1: some dev servers (Next.js) only trust localhost.' : ''}`); await p.close(); return null; }
+  const state = await p.evaluate(() => ({ on: !!document.querySelector('.sw-on'), last: window.__storyworld?.last, mode: window.__storyworld?.mode }));
+  /* a story that is always dark, or always light, is looked at once */
+  if (['dark', 'light'].includes(state.mode)) themes = [state.mode];
+  if (!ok || !state.on) { say('FAIL', `${name}: the scene did not start. ${errors[0] ?? ''}${/127\.0\.0\.1/.test(page0) ? ' Try http://localhost instead of 127.0.0.1: some dev servers (Next.js) only trust localhost.' : ''}`); await p.close(); return null; }
   return { p, errors, took, last: state.last };
 }
 const shoot = async (p, s, warm = 260) => { await p.evaluate((v) => window.__storyworld.engine.jump(v), s); await wait(warm); return `data:image/jpeg;base64,${await p.screenshot({ type: 'jpeg', quality: 78, encoding: 'base64' })}`; };
@@ -76,11 +90,15 @@ async function look(theme, [size, w, h]) {
     await wait(1700);
     const shots = [];
     let before = null;
+    const told = new Set();
     for (let k = 0; k <= last; k++) {
+      if (only && !only.includes(k)) continue;
+      if (only && k > 0 && !only.includes(k - 1)) shots.push({ name: `${k - 1} → ${k}`, src: await shoot(p, k - 0.5) });
       const src = await shoot(p, k);
       const n = await p.evaluate(() => window.__storyworld.engine.probe());
       shots.push({ name: `beat ${k}`, src });
       const where = `${name}, beat ${k}`;
+      for (const q of n.problems ?? []) if (!told.has(q)) { told.add(q); say('FAIL', `${name}: left out or replaced. ${q}`); }
       if (n.sd < 0.025) say('FAIL', `${where}: the picture is almost one flat colour. Nothing to look at, or the camera is inside something.`);
       if (n.mean < 0.02 && theme === 'dark') say('WARN', `${where}: nearly black.`);
       if (n.text && (n.text.l < -1 || n.text.t < -1 || n.text.r > n.W + 1 || n.text.b > n.H + 1)) say('FAIL', `${where}: the words run off the screen. Shorten the title or text.`);
@@ -89,16 +107,20 @@ async function look(theme, [size, w, h]) {
       for (const q of props) {
         const c = { l: Math.max(0, q.box.l), t: Math.max(0, q.box.t), r: Math.min(n.W, q.box.r), b: Math.min(n.H, q.box.b) };
         const inside = c.r > c.l && c.b > c.t ? area(c) / area(q.box) : 0;
+        const many = /swarm|dots|rope|build/.test(q.kind);
         if (inside < 0.45) say('WARN', `${where}: "${q.kind}" is mostly off screen (${Math.round(inside * 100)}% visible).`);
+        else if (inside < 0.85 && !many) say('WARN', `${where}: "${q.kind}" is cut off at the edge (${Math.round(inside * 100)}% visible). Smaller, or a shot from further away.`);
         else if (area(c) < n.W * n.H * 0.006 && props.length === 1) say('WARN', `${where}: "${q.kind}" is tiny. Make it bigger or bring the camera closer.`);
-        if (overlap(c, n.text) > Math.min(area(c), area(n.text)) * 0.3) say('WARN', `${where}: "${q.kind}" sits behind the words.`);
+        if (overlap(c, n.text) > Math.min(area(c), area(n.text)) * (many ? 0.3 : 0.12)) say('WARN', `${where}: "${q.kind}" sits behind the words.`);
+        const faint = many ? 1 : stands(n, c);
+        if (faint < 0.035) say('WARN', `${where}: "${q.kind}" hardly stands out from what is behind it. Another colour, tint or look, or a lamp.`);
       }
       if (before && size === 'desktop') { const diff = n.small.reduce((a, x, i) => a + Math.abs(x - before[i]), 0) / n.small.length / 255; if (diff < 0.02) say('WARN', `${where}: looks nearly the same as beat ${k - 1}. Change the shot, the props or the tint.`); }
       before = n.small;
-      if (k < last && !quick) shots.push({ name: `${k} → ${k + 1}`, src: await shoot(p, k + 0.5) });
+      if (k < last && (!quick || only)) shots.push({ name: `${k} → ${k + 1}`, src: await shoot(p, k + 0.5) });
     }
     await sheet(browser, `${name}.jpg`, shots, size === 'phone' ? 8 : 4);
-    const list = [...new Set(errors)];
+    const list = [...new Set(errors)].filter((e) => !/^\[storyworld\]/.test(e)); // those are in problems already
     if (list.length) list.slice(0, 6).forEach((e) => say('FAIL', `${name}: ${e.slice(0, 400)}`)); else say('PASS', `${name}: no errors`);
   }
   await browser.close();
@@ -167,7 +189,8 @@ async function bare() {
 }
 
 /* speed first and alone; then the rest, two browsers at a time */
-for (const s of sizes) await speed(s);
+{ const b = await open(); const v = await visit(b, { name: 'start', w: 1440, h: 900, theme: themes[0] }); await b.close(); if (!v) { console.log('\nNothing to look at until it starts.'); process.exit(1); } } // also tells whether it has one mode or two
+if (!only) for (const s of sizes) await speed(s);
 const jobs = themes.flatMap((t) => sizes.map((s) => () => look(t, s)));
 if (!quick) jobs.push(still, bare);
 await Promise.all([0, 1].map(async () => { while (jobs.length) await jobs.shift()(); }));

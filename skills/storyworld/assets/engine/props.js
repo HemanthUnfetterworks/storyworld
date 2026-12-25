@@ -2,7 +2,7 @@ import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { FLOW, NOISE } from './glsl.js';
 import { clamp, mix, rng, ss } from './util.js';
-import { hasColor, makeLook, makeSheet, patch } from './materials.js';
+import { makeSheet, patch } from './materials.js';
 import { DRAWS, DRAW_SIZE } from './draws.js';
 import { FORMS, makeForm, roomIn, sample } from './forms.js';
 import { makeShape, OBJECTS, SHAPES } from './objects.js';
@@ -38,11 +38,11 @@ async function pictureOf(o, kit) {
 const ratio = (t) => { const i = t.image; return (i.naturalWidth || i.width || 1) / (i.naturalHeight || i.height || 1); };
 
 /** Gives any cut-out picture real thickness by stacking many thin layers of it. Works with every font, logo and SVG. */
-function relief(map, w, h, depth, side, look) {
+function relief(kit, map, w, h, depth, side, look) {
   const g = new T.Group();
   const n = 26;
   const plane = new T.PlaneGeometry(w, h);
-  const edge = makeLook(look ?? 'plastic', side);
+  const edge = kit.look(look ?? 'plastic', side);
   edge.map = map;
   edge.alphaTest = 0.5;
   edge.side = T.DoubleSide;
@@ -108,8 +108,8 @@ export const KINDS = {
     const map = await pictureOf(o, kit);
     const h = o.size ?? 2.6;
     const w = h * ratio(map);
-    if (o.thick) return { object: relief(map, w, h, o.thick, o.side ?? kit.palette.accent, o.look), r: Math.max(w, h) / 2 };
-    const s = makeSheet(map, w, h, kit.time, { curl: o.curl ?? [0.03, 0.015], wave: o.wave, glow: o.glow, coat: o.coat, bump: o.bump ?? (o.draw ? 0.5 : 1.2), scan: kit.palette.accent });
+    if (o.thick) return { object: relief(kit, map, w, h, o.thick, o.side ?? kit.palette.accent, o.look), r: Math.max(w, h) / 2 };
+    const s = makeSheet(map, w, h, kit.time, { curl: o.curl ?? [0.03, 0.015], wave: o.wave, glow: o.glow ?? (/^(terminal|code)$/.test(o.draw) || (o.draw && o.dark) ? 0.24 : undefined), /* screens give light */ coat: o.coat, bump: o.bump ?? (o.draw ? 0.5 : 1.2), scan: kit.palette.accent });
     /* pose value `scan`: a line of light runs down the picture, 0 to 1 */
     return { object: s.mesh, r: Math.max(w, h) / 2.4, step: ({ pose }) => { s.u.uScan.value = pose.scan > 0.001 && pose.scan < 0.999 ? 1.1 - pose.scan * 1.2 : -9; } };
   },
@@ -134,11 +134,11 @@ export const KINDS = {
     const map = wordTexture(o.text ?? '?', o, kit);
     const h = Math.min(o.size ?? 1.3, 4.6 / ratio(map));
     const w = h * ratio(map);
-    return { object: relief(map, w, h, o.thick ?? 0.3, o.side ?? kit.shade(o.color ?? kit.palette.accent, -0.35), o.look), r: h * 0.6 };
+    return { object: relief(kit, map, w, h, o.thick ?? 0.3, o.side ?? kit.shade(o.color ?? kit.palette.accent, -0.35), o.look), r: h * 0.6 };
   },
   async phone(o, kit) {
     const g = new T.Group();
-    const body = new T.Mesh(new RoundedBoxGeometry(1, 2.12, 0.1, 6, 0.048), makeLook('steel', o.color ?? '#a3a7ad', { roughness: 0.22 }));
+    const body = new T.Mesh(new RoundedBoxGeometry(1, 2.12, 0.1, 6, 0.048), kit.look('steel', o.color ?? '#a3a7ad', { roughness: 0.22 }));
     const face = slabScreen(0.94, 2.044, 0.11, await screenOf(o, kit));
     face.position.z = 0.0515;
     g.add(body, face);
@@ -146,12 +146,12 @@ export const KINDS = {
   },
   /** pose value `open`: 0 shut, 1 open. It opens by itself as it arrives. */
   async laptop(o, kit) {
-    const metal = makeLook('steel', o.color ?? '#b4b8bf', { roughness: 0.3 });
+    const metal = kit.look('steel', o.color ?? '#b4b8bf', { roughness: 0.3 });
     const base = new T.Group();
-    const keys = new T.InstancedMesh(new RoundedBoxGeometry(0.17, 0.02, 0.15, 2, 0.01), makeLook('plastic', '#14171d'), 52);
+    const keys = new T.InstancedMesh(new RoundedBoxGeometry(0.17, 0.02, 0.15, 2, 0.01), kit.look('plastic', '#14171d'), 52);
     const m = new T.Matrix4();
     for (let i = 0; i < 52; i++) keys.setMatrixAt(i, m.makeTranslation(-1.2 + (i % 13) * 0.2, 0.052, 0.4 + Math.floor(i / 13) * 0.18));
-    const pad = new T.Mesh(new RoundedBoxGeometry(0.9, 0.02, 0.55, 2, 0.01), makeLook('steel', '#9ba0a8'));
+    const pad = new T.Mesh(new RoundedBoxGeometry(0.9, 0.02, 0.55, 2, 0.01), kit.look('steel', '#9ba0a8'));
     pad.position.set(0, 0.046, 1.42);
     const slab = new T.Mesh(new RoundedBoxGeometry(3, 0.1, 2, 4, 0.05), metal);
     slab.position.z = 0.95;
@@ -174,7 +174,7 @@ export const KINDS = {
   /** One shape: { shape: 'ball', look: 'gold', color } */
   async shape(o, kit) {
     const g = new T.Group();
-    g.add(makeShape(o.shape ?? 'ball', o.look ?? 'plastic', o.color ?? (hasColor(o.look) ? undefined : kit.palette.accent)));
+    g.add(makeShape(kit, o.shape ?? 'ball', o.look ?? 'plastic', o.color ?? (kit.hasColor(o.look) ? undefined : kit.palette.accent)));
     g.scale.setScalar(o.size ?? 1.8);
     return { object: g, r: (o.size ?? 1.8) * 0.55 };
   },
@@ -242,7 +242,7 @@ export const KINDS = {
   async swarm(o, kit) {
     const n = Math.round((o.count ?? 90) * (kit.small ? 0.65 : 1));
     if (!SHAPES[o.shape ?? 'cube']) throw new Error(`storyworld: unknown shape "${o.shape}".`);
-    const mat = makeLook(o.look ?? 'plastic', '#ffffff', o.shape === 'gem' || o.shape === 'shard' ? { flatShading: true } : {});
+    const mat = kit.look(o.look ?? 'plastic', '#ffffff', o.shape === 'gem' || o.shape === 'shard' ? { flatShading: true } : {});
     if (o.look === 'glow') mat.emissiveIntensity = 0.9;
     if (o.image || o.draw) { mat.map = await pictureOf(o, kit); mat.side = T.DoubleSide; }
     const m = new T.InstancedMesh(SHAPES[o.shape ?? 'cube'](), mat, n);

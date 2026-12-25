@@ -33,11 +33,12 @@ Built with Claude Code. Other websites were studied for technique only. No model
 |---|---|---|
 | 1. Read | `scan.mjs` collects the README, page text, messages, colours, fonts and pictures | the story must come from the real project |
 | 2. Brief | The AI writes who it is for, what hurt before, what changed, what is true after. Every fact names its file. | without this step every site looks and sounds the same |
-| 3. Set up | `new.mjs` copies the engine and a starter page | nothing to install or configure |
-| 4. Write | The AI fills in `story.js`: 5 to 8 scenes ("beats") | one simple file is hard to get wrong |
-| 5. Lint | `lint.mjs` finds wrong names, missing pictures, leftover starter text | catches mistakes before opening the page |
-| 6. Look | `check.mjs` opens Chrome, measures speed and takes pictures on desktop and phone sizes | the AI can see its own result |
-| 7. Improve | The two weakest scenes are fixed, at least twice | the first version is never the best |
+| 3. Set up | `new.mjs` copies the engine, a starter page and a starting theme | nothing to install or configure |
+| 4. Theme | `theme.js` gets the project's colours and fonts, one place and one camera move of its own, a name and a reason | two sites should not look like sisters |
+| 5. Write | The AI fills in `story.js`: 5 to 8 scenes ("beats") | one simple file is hard to get wrong |
+| 6. Lint | `lint.mjs` finds wrong names, missing pictures, leftover starter text | catches mistakes before opening the page |
+| 7. Look | `check.mjs` opens Chrome, measures speed and takes pictures on desktop and phone sizes | the AI can see its own result |
+| 8. Improve | The two weakest scenes are fixed, at least twice | the first version is never the best |
 
 **Weak and strong AI models.** The motion, light and textures are in the engine, so a small model only fills in the data file. A strong model can also write its own 3D scenes with `build` and `step`. This is the design. It has not yet been tested with many different models.
 
@@ -51,12 +52,14 @@ storyworld/
   .claude-plugin/         plugin.json, marketplace.json, icon.png
   docs/                   this file and the preview picture
   examples/self/          Storyworld's own website, made with Storyworld
+  examples/themes/        one story in all ten themes
   skills/storyworld/      the skill
     SKILL.md              the instructions the AI reads first
     LICENSE               a copy, so the folder can travel alone
     references/           details, read only when needed
-    scripts/              the five helper programs
+    scripts/              the helper programs
     assets/engine/        the 3D engine
+    assets/themes/        ten starting themes
     assets/template/      the starter page
     assets/react/         a ready component for React and Next.js
 ```
@@ -65,7 +68,9 @@ storyworld/
 
 | File | What it teaches | Why it is separate |
 |---|---|---|
-| `SKILL.md` | the 10 steps, the brief, common mistakes | kept short, because the AI reads all of it every time |
+| `SKILL.md` | the 12 steps, the brief, common mistakes | kept short, because the AI reads all of it every time |
+| `references/request.md` | what a one-line request means, and what to decide without asking | most people write one sentence |
+| `references/themes.md` | style, camera and world: every option, mixing, sharing | for people who want their own look |
 | `references/story.md` | how to find the story in a project | the most important part for quality |
 | `references/story-file.md` | every option of `story.js` | a list to look things up in |
 | `references/look.md` | how to judge the pictures and cure weak scenes | needed only after the first version |
@@ -78,8 +83,10 @@ storyworld/
 |---|---|
 | `scan.mjs` | Reads a project and prints what a story needs. Only reads. Skips files that look like secrets. |
 | `new.mjs` | Makes a new site, writes the words into the page, or updates the engine of an old site |
+| `theme.mjs` | Lists the themes, suggests some for a few words, mixes them, and writes `theme.js` for a site |
+| `go.mjs` | Everything after a change in one command: lint, words, pictures |
 | `serve.mjs` | Shows the site on your own computer only |
-| `lint.mjs` | Checks `story.js` for mistakes and suggests the right name |
+| `lint.mjs` | Checks `story.js`, `theme.js` and `brief.md` for mistakes and suggests the right name |
 | `check.mjs` | Checks speed, errors, contrast, phones, reduced motion and no-3D mode, and makes contact sheets |
 
 ### The engine
@@ -89,7 +96,9 @@ storyworld/
 | `mount.js` | puts a story on the page, loads 3D only when needed | the words show at once |
 | `html.js` | writes the words as normal HTML | search engines and screen readers can read them |
 | `engine.js` | camera, scrolling, light, scene changes, speed control | the heart: scroll position decides the picture, so scrolling back plays it backwards |
-| `worlds.js` | the nine places, with clouds, grass, sand, water, crystals, stars | each scene gets its own mood |
+| `names.js` | every name a story or theme can use | the page, the scripts and the scene agree |
+| `resolve.js` | puts engine, theme, story and beat together | any layer can change any part |
+| `worlds.js` | the places, with clouds, grass, sand, water, crystals, stars | each scene gets its own mood |
 | `props.js` | everything that can stand in a scene: devices, pictures, swarms, dots, rope, ice, planet, 3D models | the things that tell the story |
 | `objects.js` | small built-in things: key, lock, house, tree, parcel, server… | no downloads needed |
 | `draws.js` | drawn screens: terminal, chat, receipt, chart, ticket… | for projects without pictures |
@@ -148,5 +157,5 @@ This part explains the choice. It is not legal advice.
 
 - Not yet tested: other AI models following it on their own, real phones, Safari, and the Astro, Vue and Svelte instructions.
 - Tested in Chrome on a Mac, at desktop and phone sizes: about 60 frames a second.
-- About 1 MB of code for each site, roughly 255 KB when the host compresses it.
+- About 1 MB of code for each site, roughly 290 KB when the host compresses it.
 - The AI can still write something untrue or dull. A person should read the story before it goes live.

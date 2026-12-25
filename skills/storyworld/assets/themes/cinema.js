@@ -1,0 +1,21 @@
+export default {
+  name: 'cinema',
+  about: 'Night, haze and coloured lamps. A slow film camera, warm glow, a little dirt on the glass.',
+  fits: 'film story launch developer tool night dramatic music video ai platform warm emotional journey',
+  mode: 'dark',
+  palette: { accent: '#ff7a45', colors: ['#2f55e8', '#8d6bff', '#ff7a45', '#23b88f'] },
+  fonts: { heading: '"Avenir Next", "Segoe UI Variable Display", system-ui, sans-serif', body: '"Avenir Next", "Segoe UI", system-ui, sans-serif' },
+  type: { weight: 700, spacing: '-.03em' },
+  letters: 'blur',
+  light: { lamps: 'studio' },
+  finish: { kind: 'film', contrast: 1.06, warmth: 0.12 },
+  thread: {},
+  camera: { travel: 'into', cycle: ['front', 'low', 'left', 'over', 'close', 'high', 'right'], move: 'glide', hold: 'drift', weight: 4.2, moves: { reveal: { back: 3.4, up: 1.4, lens: 6 } } },
+  worlds: {
+    before: { from: 'space', smoke: 0.7 },
+    crowd: { from: 'deep', drift: { kind: 'paper', count: 34 } },
+    turn: { from: 'studio', smoke: 1, rays: 0.8 },
+    after: { from: 'meadow' },
+    harbour: { from: 'lake', sun: 0.35 },
+  },
+};

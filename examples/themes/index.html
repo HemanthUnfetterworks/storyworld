@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Storyworld themes</title>
+  <meta name="description" content="The same story in ten themes. Pick one and scroll.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../skills/storyworld/assets/engine/storyworld.css">
+  <style>
+    html,body{margin:0;background:#111}
+    #pick{position:fixed;z-index:9;top:14px;left:50%;translate:-50%;display:flex;gap:4px;max-width:calc(100vw - 24px);overflow-x:auto;scrollbar-width:none;padding:5px;border-radius:99px;background:#fffffff2;box-shadow:0 2px 14px #0004}
+    #pick a{padding:8px 13px;border-radius:99px;color:#222;font:500 14px/1.2 system-ui,sans-serif;text-decoration:none;white-space:nowrap}
+    #pick a[aria-current]{background:#222;color:#fff}
+  </style>
+  <script type="importmap">{"imports":{"three":"../self/vendor/three/build/three.module.min.js","three/addons/":"../self/vendor/three/examples/jsm/"}}</script>
+</head>
+<body>
+  <nav id="pick" aria-label="Themes"></nav>
+  <main id="story"></main>
+  <script type="module">
+    import { mount } from '../../skills/storyworld/assets/engine/mount.js';
+    import story from './story.js';
+    const names = ['cinema', 'press', 'blueprint', 'noir', 'arcade', 'gallery', 'garden', 'summit', 'toybox', 'tide'];
+    const ask = new URLSearchParams(location.search);
+    const name = names.includes(ask.get('theme')) ? ask.get('theme') : names[0];
+    const nav = document.getElementById('pick');
+    if (ask.has('bare')) nav.remove();
+    nav.innerHTML = names.map((n) => `<a href="?theme=${n}"${n === name ? ' aria-current="page"' : ''}>${n}</a>`).join('');
+    const { default: theme } = await import(`../../skills/storyworld/assets/themes/${name}.js`);
+    mount(document.getElementById('story'), { ...story, theme, mode: ask.get('mode') ?? theme.mode }); // ?mode=light or dark: the other side of a theme
+  </script>
+</body>
+</html>

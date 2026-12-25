@@ -1,0 +1,26 @@
+export default {
+  name: 'noir',
+  about: 'Black and white, one hard lamp, wet floor, tilted camera. Colour appears once, on what matters.',
+  fits: 'security privacy mystery law investigation detective finance fraud serious luxury fashion whisky photography tension secret',
+  mode: 'dark',
+  palette: { accent: '#e8202a', colors: ['#8f98a6', '#d5dae2', '#5f6875', '#aeb6c2'], dark: { bg: '#070708', fg: '#f7f7f5', dim: '#c9c9c6' }, light: { bg: '#ecebe8', fg: '#0b0b0c', dim: '#3d3d40' } },
+  air: { dark: { base: '#050506', key: '#ffffff' }, light: { base: '#e9e8e4' } },
+  fonts: { heading: 'Didot, "Bodoni 72", "Bodoni MT", "Playfair Display", Georgia, serif', body: '"Helvetica Neue", Arial, sans-serif' },
+  type: { weight: 400, spacing: '-.02em', line: 1, size: 1.12 },
+  ui: { button: 'plain', rail: 'bars' },
+  letters: 'wide',
+  light: { lamps: 'bare', power: 1.9, rim: 0.75, fill: 0.15, shine: 0.7, shadow: 2, from: [-6.5, 5.2, 3.2] },
+  finish: { kind: 'film', saturation: 0.08, keep: 'accent', contrast: 1.34, exposure: 1.06, vignette: 1.7 },
+  effects: { grain: 3.4, glow: 0.8, glass: 0.35, fluid: 0.5 },
+  swap: { plastic: 'rubber', candy: 'chrome', gold: 'steel' },
+  camera: {
+    travel: 'into', cycle: ['tilt', 'close', 'low', 'door', 'hero'], move: 'creep', hold: 'hand', weight: 3.2, linger: 0.9,
+    shots: { door: [4.6, -0.5, 6.2, 30, -7], witness: [-2.6, 3.8, 5.4, 32, 6] }, moves: { creep: { back: -1.1, right: 1.2, roll: -5 } },
+  },
+  worlds: {
+    before: { smoke: 1, rays: 0.9, ground: 'water' },
+    crowd: { smoke: 0.9, rays: 1.5, scenery: { kind: 'monolith', layout: 'field', count: 34, look: 'rubber', color: '#1a1b1f', size: [3, 7] }, ground: 'floor' },
+    turn: { smoke: 1, halo: 0.55, ground: { kind: 'floor', gloss: 0.8 } },
+    after: { smoke: 0.8, rays: 1.2, scenery: { kind: 'arch', layout: 'avenue', count: 8, color: '#8d9096', look: 'stone' }, ground: { kind: 'floor', gloss: 0.7 } },
+  },
+};

@@ -2,9 +2,11 @@ import * as T from 'three';
 import { clamp, curve, dwell, ease, mix, ss, undwell, wordsAt } from './util.js';
 import { makeLens } from './lens.js';
 import { makeStir } from './fluid.js';
-import { makeLook, makeSheet, patch, studio } from './materials.js';
+import { lookbook, makeSheet, patch, studio } from './materials.js';
 import { fit, makeProp, RESTING } from './props.js';
-import { makeClouds, makeDrift, makeDust, makeGround, WORLDS } from './worlds.js';
+import { makeClouds, makeDrift, makeDust, makeGround, makeScenery } from './worlds.js';
+import { AIR } from './names.js';
+import { resolve as complete } from './resolve.js';
 import { makeThread } from './thread.js';
 import { makeGravity } from './gravity.js';
 import { makeWords } from './words.js';
@@ -15,20 +17,21 @@ import { palette as fill, shade } from './palette.js';
 const [NEAR, FAR] = [0.2, 70];
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 
-/** Camera at a beat, from the thing it looks at: [right, up, back, lens in degrees]. */
-export const SHOTS = {
-  front: [0, 0.1, 7.9, 34], left: [-3.4, 0.6, 7.1, 34], right: [3.4, 0.6, 7.1, 34], low: [-0.8, -1.25, 7.2, 37], high: [0.5, 2.7, 7, 36], top: [0, 5.6, 5.4, 35],
-  close: [0.3, 0.1, 5.4, 34], wide: [0, 0.6, 10.4, 38], hero: [-1.2, -1.5, 5.3, 50], over: [2.6, 2.6, 6.4, 36],
-};
-const CYCLE = ['front', 'left', 'low', 'over', 'close', 'high', 'right', 'wide'];
-
-/** Where each beat is. `into`: ever deeper. `down`: a descent. `up`: a climb. `across`: a walk to the right. */
+/**
+ * Where each beat is. `into`: ever deeper. `down`: a descent. `up`: a climb. `across`: a walk to the right. `spiral`: a winding stair
+ * downwards. `stairs`: up and to the right. Or your own: a list of [x, y, z], or (n, count) => [x, y, z]. The camera always looks to -z.
+ */
 function placesOf(story) {
   let n = -1;
+  const way = story.camera.travel;
+  const count = story.beats.filter((b, i) => !i || !b.stay).length;
   return story.beats.map((b, i) => {
     if (!i || !b.stay) n++;
+    if (Array.isArray(way)) return V(...(way[n] ?? way.at(-1).map((v, j) => v + (j === 2 ? -15 : 0) * (n - way.length + 1))));
+    if (typeof way === 'function') return V(...way(n, count));
+    if (way === 'spiral') return V(Math.sin(n * 1.15) * 6, -n * 3.4, -n * 11 - Math.cos(n * 1.15) * 3);
+    if (way === 'stairs') return V(n * 5, n * 3.6, -n * 9);
     const [a, c] = [Math.sin(n * 1.7) * 2.2, Math.sin(n * 2.3) * 0.9];
-    const way = story.travel ?? 'into';
     if (way === 'down') return V(a * 0.8, -n * 9, -n * 5);
     if (way === 'up') return V(a * 0.8, n * 9, -n * 5);
     if (way === 'across') return V(n * 8.5, c, -n * 4);
@@ -37,10 +40,29 @@ function placesOf(story) {
 }
 
 export async function start(o) {
-  const { story, canvas, stage, track, beats } = o;
+  const { canvas, stage, track, beats } = o;
+  const story = complete(o.story);
+  const { camera, theme } = story;
+  const light_ = { power: 1, rim: 1, fill: 1, shine: 1, shadow: 6, from: [-3.4, 5.4, 7.2], ...theme.light };
+  const finish = { exposure: 1, contrast: 1, saturation: 1, warmth: 0, vignette: 1, fade: 0, amount: 1, ...theme.finish };
+  /* one broken part never takes the rest of the page with it: it is left out, and said here (scripts/check.mjs reads this) */
+  const problems = [];
+  const failed = (where, err) => { problems.push(`${where}: ${err?.message ?? err}`); console.error(`[storyworld] ${where} was left out:`, err); };
+  for (const s of story.issues ?? []) failed('story', new Error(s));
+  /** Runs a function that came from a story or theme. If it fails, or gives something that is not a number, it is not asked again. */
+  const broken = new Set();
+  const ask = (f, where, ...x) => {
+    if (broken.has(f)) return {};
+    try {
+      const r = f(...x) ?? {};
+      for (const [k, v] of Object.entries(r)) if (typeof v === 'number' && !Number.isFinite(v)) throw new Error(`${k} is ${v}`);
+      return r;
+    } catch (err) { broken.add(f); failed(where, err); return {}; }
+  };
   const list = story.beats;
   const LAST = list.length - 1;
-  const fx = { fluid: 0.75, glow: 1, grain: 1, glass: 0.6, focus: 1, dots: 0, words: true, gravity: true, ...story.effects };
+  const fx = { fluid: 0.75, glow: 1, grain: 1, glass: 0.6, focus: 1, dots: 0, words: true, gravity: true, ...(finish.kind === 'dither' ? { dots: finish.size ?? 3 } : {}), ...story.effects };
+  const linger = clamp(camera.linger, 0, 0.95);
   const small = innerWidth < 800 || matchMedia('(pointer: coarse)').matches;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const pal = fill(story);
@@ -67,7 +89,7 @@ export async function start(o) {
   const resolve = (f) => f.replace(/var\((--[\w-]+)(?:,\s*([^)]+))?\)/g, (_, n, d) => css.getPropertyValue(n).trim() || d || 'sans-serif');
   const kit = {
     T, gl, scene, cam, lens, small, calm, url, keyColor, time: lens.shared.uT, palette: pal, story,
-    look: makeLook, sheet: (map, w, h, opts) => makeSheet(map, w, h, lens.shared.uT, opts), patch, fit, shade, ss, mix, clamp,
+    ...lookbook(theme), sheet: (map, w, h, opts) => makeSheet(map, w, h, lens.shared.uT, opts), patch, fit, shade, ss, mix, clamp,
     drawTheme: { accent: pal.accent, onAccent: pal.onAccent, colors: pal.colors, heading: resolve(family('--sw-heading')), body: resolve(family('--sw-body')) },
     canvasTexture: (c) => setTexture(new T.CanvasTexture(c)),
     texture(src) {
@@ -100,7 +122,7 @@ export async function start(o) {
   await Promise.race([document.fonts.ready.then(() => Promise.all([`700 40px ${kit.drawTheme.heading}`, `500 40px ${kit.drawTheme.body}`].map((f) => document.fonts.load(f).catch(() => 0)))), new Promise((r) => setTimeout(r, 2500))]);
 
   /* ---- light ---- */
-  const envs = [studio(gl, false, shade(pal.colors[1] ?? pal.accent, 0.45), shade(pal.accent, 0.45)), studio(gl, true)];
+  const envs = [studio(gl, false, shade(pal.colors[1] ?? pal.accent, 0.45), shade(pal.accent, 0.45), light_.lamps), studio(gl, true, undefined, undefined, light_.lamps)];
   const key = new T.DirectionalLight('#fff', 3);
   const rimA = new T.DirectionalLight('#fff', 2);
   const rimB = new T.DirectionalLight('#fff', 2);
@@ -108,25 +130,30 @@ export async function start(o) {
   key.castShadow = true;
   key.shadow.mapSize.setScalar(small ? 1024 : 2048);
   Object.assign(key.shadow.camera, { left: -5, bottom: -5, right: 5, top: 5, near: 1, far: 20 });
-  key.shadow.radius = 6;
+  key.shadow.radius = light_.shadow;
   key.shadow.bias = -0.0006;
   key.shadow.normalBias = 0.03;
   scene.add(key, key.target, rimA, rimA.target, rimB, rimB.target, hemi);
 
   /* ---- places, camera, moods ---- */
-  const places = placesOf(story);
-  /* a beat that stays keeps the air of the beat before, unless it says otherwise */
-  const airOf = list.map((b) => b.world ?? story.world ?? 'studio');
-  list.forEach((b, i) => { if (i && b.stay && !b.world) airOf[i] = airOf[i - 1]; });
-  const world = list.map((b, i) => ({ smoke: 1, rays: 0, sun: 0, stars: 0, aurora: 0, clouds: 0, ...(typeof airOf[i] === 'object' ? airOf[i] : WORLDS[airOf[i]]) }));
-  list.forEach((b, i) => { const w = b.world ?? story.world; if (typeof w === 'string' && !WORLDS[w]) throw new Error(`storyworld: unknown world "${w}". Use one of: ${Object.keys(WORLDS).join(', ')}.`); for (const k of ['smoke', 'rays', 'sun', 'stars', 'aurora', 'clouds', 'ground', 'drift']) if (k in b) world[i][k] = b[k]; });
-  const shots = list.map((b, i) => (Array.isArray(b.shot) ? b.shot : (SHOTS[b.shot ?? CYCLE[i % CYCLE.length]] ?? SHOTS.front)));
+  let places = null;
+  try { places = placesOf(story); if (!places.every((p) => [p.x, p.y, p.z].every(Number.isFinite))) throw new Error('a place is not three numbers'); } catch (err) { failed('camera travel', err); places = placesOf({ ...story, camera: { ...camera, travel: 'into' } }); }
+  const world = list.map((b) => ({ smoke: 1, ...Object.fromEntries(AIR.slice(1).map((k) => [k, 0])), clouds: 0, ...b.scene }));
+  const shots = list.map((b) => b.camera);
   const curves = (rows) => { const f = rows[0].map((_, k) => curve(rows.map((r) => r[k]))); return (s, k) => f[k](s); };
+  /** What the camera does by itself at a beat. */
+  const held = (h) => {
+    if (typeof h === 'function') return { right: 0, up: 0, back: 0, turn: 0, roll: 0, ...ask(h, 'camera hold', t) };
+    const { right = 0, up = 0, back = 0, turn = 0, roll = 0, rate = 1, shake = 0 } = h;
+    const q = t * rate;
+    const j = (a) => shake * 0.022 * (Math.sin(t * 1.7 + a) + Math.sin(t * 2.9 + a * 3) * 0.6 + Math.sin(t * 5.3 + a * 7) * 0.22);
+    return { right: Math.sin(q * 0.31) * right + j(1), up: Math.sin(q * 0.47) * up + j(2), back: Math.sin(q * 0.4) * back, turn: Math.sin(q * 0.37) * turn, roll: Math.sin(q * 0.43) * roll + j(3) * 6 };
+  };
   const lookAt = curves(places.map((p) => [p.x, p.y, p.z]));
   const shot = curves(shots);
   const side = (b) => b.side ?? 'left';
   const frameAt = curves(list.map((b) => (side(b) === 'left' ? [0.19, 0, 1, 0, 0] : side(b) === 'right' ? [-0.19, 0, 0, 1, 0] : [0, 0.19, 0, 0, 1])));
-  const air = curves(world.map((w) => [w.smoke, w.rays, w.sun, w.stars, w.aurora]));
+  const air = curves(world.map((w) => AIR.map((k) => w[k])));
   const moods = [false, true].map((l) => list.map((b, i) => { const m = pal.mood(b, i, l); return Object.fromEntries(['base', 'a', 'b', 'key'].map((k) => [k, new T.Color(m[k])])); }));
   const col = { base: new T.Color(), a: new T.Color(), b: new T.Color(), key: keyColor.value };
   const [tmp, white] = [new T.Color(), new T.Color('#fff')];
@@ -136,6 +163,16 @@ export async function start(o) {
   let lit = light ? 1 : 0;
   const setLight = () => { scene.environment = envs[light ? 1 : 0].texture; lens.shared.uLight.value = light ? 1 : 0; };
   setLight();
+  { /* how the picture is developed */
+    const F = lens.fin;
+    F.uGrade.value.set(finish.exposure, finish.contrast, finish.saturation, finish.warmth);
+    F.uVig.value = finish.vignette;
+    F.uFade.value = finish.fade;
+    F.uAmt.value = finish.amount;
+    F.uKind.value = { print: 1, poster: 2, ink: 3, scan: 4 }[finish.kind] ?? 0;
+    if (finish.keep) { F.uKeep.value = 1; F.uKeepC.value.setStyle(finish.keep === 'accent' ? pal.accent : finish.keep, T.LinearSRGBColorSpace); }
+    if (finish.duotone) { F.uDuo.value = finish.duotone[2] ?? 1; F.uDuoA.value.setStyle(finish.duotone[0], T.LinearSRGBColorSpace); F.uDuoB.value.setStyle(finish.duotone[1], T.LinearSRGBColorSpace); }
+  }
   lens.shared.uStir.value = fx.fluid;
   lens.shared.uLampC.value.set(story.thread?.color ?? pal.accent).lerp(white, 0.35);
 
@@ -182,7 +219,7 @@ export async function start(o) {
       const poses = hero ? list.map((_, j) => ({ at: [0, 0, 0], turn: [0, 0, 0], size: 1, ...(p.stops?.[j] ?? {}) })) : posesOf(p);
       if (hero) for (let j = 1; j < poses.length; j++) if (!p.stops?.[j]) poses[j] = poses[j - 1];
       props.push({ p, k, i, n, hero, g, inner, made: made1, wide, label, poses, body: made1.still || p.still ? null : gravity.body(made1.r * (p.reach ?? 1), p.heavy ?? 0.35), ph: k * 2.3 + i * 1.7 });
-    } catch (err) { console.error(`[storyworld] beat ${k}, prop ${i} (${p.kind ?? 'build'}) was left out:`, err); }
+    } catch (err) { failed(`beat ${k}, prop ${i} (${p.kind ?? 'build'})`, err); }
     o.onLoad(0.1 + (0.7 * ++made) / jobs.length);
   }));
 
@@ -193,23 +230,31 @@ export async function start(o) {
     const g = new T.Group();
     g.position.copy(places[k]);
     scene.add(g);
-    await list[k].build({ ...kit, group: g });
-    own.push({ k, g });
+    try { await list[k].build({ ...kit, group: g }); own.push({ k, g }); } catch (err) { scene.remove(g); failed(`beat ${k}, build`, err); }
   }
 
   /* ---- the world ---- */
   const land = [];
   const clouds = [];
   const drifts = [];
-  world.forEach((w, k) => {
-    if (list[k].stay) return;
-    if (w.ground) { const g = makeGround(w.ground, kit); g.object.position.add(places[k]); scene.add(g.object); land.push({ ...g, k }); }
-    if (w.clouds) { const c = makeClouds(kit, 9 + k); c.object.position.copy(places[k]); scene.add(c.object); clouds.push({ ...c, k, amount: w.clouds }); }
-  });
+  const add = (where, make) => { try { return make(); } catch (err) { failed(where, err); return null; } };
+  for (const [k, w] of world.entries()) {
+    if (list[k].stay) continue;
+    const put = (what, q, more) => { if (!q) return; q.object.position.add(places[k]); scene.add(q.object); land.push({ ...q, k, sharp: what === 'crystals', ...more }); };
+    if (w.ground) put(w.ground.kind ?? w.ground, add(`beat ${k}, ground`, () => makeGround(w.ground, kit)));
+    [].concat(w.scenery ?? []).forEach((s, i) => put('scenery', add(`beat ${k}, scenery`, () => makeScenery(s, kit, 21 + k * 5 + i))));
+    if (w.clouds) { const c = add(`beat ${k}, clouds`, () => makeClouds(kit, 9 + k)); if (c) { c.object.position.copy(places[k]); scene.add(c.object); clouds.push({ ...c, k, amount: w.clouds }); } }
+    /* a world a theme built by hand: build once, step while it is near */
+    if (w.build) {
+      const g = new T.Group();
+      const self = {};
+      try { await w.build.call(self, { ...kit, group: g }); put('build', { object: g, set(v) { g.visible = v > 0.004; } }, { step: w.step && ((q) => w.step.call(self, { ...kit, group: g, ...q })) }); } catch (err) { failed(`beat ${k}, world build`, err); }
+    }
+  }
   const hang = new Map();
   const wants = (k) => [].concat(world[k].drift ?? story.drift ?? []).filter(Boolean);
   list.forEach((_, k) => wants(k).forEach((d) => { const id = JSON.stringify(d); if (!hang.has(id)) hang.set(id, { d, on: list.map(() => 0) }); hang.get(id).on[k] = d.amount ?? 1; }));
-  [...hang.values()].forEach(({ d, on }, i) => { const q = makeDrift(d, kit, 11 + i * 7); scene.add(q.mesh); drifts.push({ ...q, amount: curve(on) }); });
+  [...hang.values()].forEach(({ d, on }, i) => { const q = add(`drift "${d.kind ?? d}"`, () => makeDrift(d, kit, 11 + i * 7)); if (!q) return; scene.add(q.mesh); drifts.push({ ...q, amount: curve(on) }); });
   const dust = makeDust(kit);
   scene.add(dust.mesh);
   const spanOf = (k) => { let m = k; while (m < LAST && list[m + 1].stay) m++; return m - k; };
@@ -228,14 +273,14 @@ export async function start(o) {
       marks[i] = pts.length - 1;
       was = i;
     });
-    thread = makeThread(pts, kit, story.thread.color ?? pal.accent);
+    thread = makeThread(pts, kit, story.thread.color ?? pal.accent, story.thread.width ?? 1);
     scene.add(thread.line, thread.sparks);
     const lengths = thread.path.getLengths(2000);
     heads = curve(marks.map((m, i) => Math.min(1, lengths[Math.round((m / (pts.length - 1)) * 2000)] / lengths[2000] + (list[i].stay ? 0.01 : 0))));
   }
 
   /* ---- words ---- */
-  const letters = list.map((b, k) => ({ name: b.letters ?? story.letters ?? 'rise', chars: calm || (b.letters ?? story.letters) === 'none' ? [] : splitHeading(beats[k].querySelector('h1,h2'), k + 1) }));
+  const letters = list.map((b, k) => ({ name: theme.lettering[b.letters] ?? b.letters, chars: calm || b.letters === 'none' ? [] : splitHeading(beats[k].querySelector('h1,h2'), k + 1) }));
   const words = makeWords(stage, beats, lens.fin, LAST);
   const free = magnets(o.root);
 
@@ -253,6 +298,7 @@ export async function start(o) {
     cam.aspect = W / H;
     lens.size(W / H);
     lens.fin.uDot.value = fx.dots ? Math.max(2, Math.round((fx.dots === true ? 3 : fx.dots) * res)) : 0;
+    lens.fin.uCell.value = finish.kind === 'poster' ? (finish.size ?? 5) : Math.max(2, (finish.size ?? { print: 6, ink: 5, scan: 3 }[finish.kind] ?? 6) * res);
     tall = W / H < 0.85;
     words.size(W, H, res);
     boxes = beats.map((b) => { const kids = [...b.children]; const l = Math.min(...kids.map((q) => q.offsetLeft)); const r = Math.max(...kids.map((q) => q.offsetLeft + q.offsetWidth)); return [(b.offsetLeft + (l + r) / 2) / W, 1 - (b.offsetTop + b.offsetHeight / 2) / H, (r - l) / 2 / W, b.offsetHeight / 2 / H]; });
@@ -265,7 +311,7 @@ export async function start(o) {
   const want = () => {
     const r = track.getBoundingClientRect();
     const p = clamp(-r.top / Math.max(1, r.height - H)) * LAST;
-    return calm ? Math.round(p) : dwell(p);
+    return calm ? Math.round(p) : dwell(p, linger);
   };
   let [s, vel, t, raf, dead, fps, visible, away, opened] = [want(), 0, 0, 0, false, 60, true, false, 0];
   let was = s;
@@ -299,6 +345,7 @@ export async function start(o) {
     }
     return best;
   };
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (!dead) { dead = true; o.onDead?.(new Error('the graphics card took the picture away')); } }, { signal: off.signal });
   listen(window, 'pointermove', move);
   listen(window, 'pointerdown', (e) => { move(e); if (hand.on) burst.splice(0, 4, (hand.x + 1) / 2, (hand.y + 1) / 2, 0.14, 1.1); });
   listen(window, 'pointerup', lift);
@@ -307,12 +354,14 @@ export async function start(o) {
   listen(stage, 'click', (e) => {
     if (e.target.closest('a,button,input')) return;
     const q = under();
-    if (q?.p.onPress) q.p.onPress(world_);
+    if (q?.p.onPress) try { q.p.onPress(world_); } catch (err) { failed(`beat ${q.k}, onPress`, err); }
     else if (q?.p.href && !/^\s*javascript:/i.test(q.p.href)) location.href = q.p.href;
   });
   const io = new IntersectionObserver(([e]) => { visible = !!e?.isIntersecting; });
   io.observe(stage);
 
+  const grounded = world.map((w, k) => !!(w.ground || (list[k].stay && k && world[k - 1].ground)));
+  const UP = V(0, 1, 0);
   const [pos, look, P, P2, A, B] = [V(), V(), V(), V(), V(), V()];
   const [Q, E] = [new T.Quaternion(), new T.Euler()];
   const nd = new T.Vector2();
@@ -379,7 +428,7 @@ export async function start(o) {
       q.g.scale.setScalar(Math.max(1e-4, grow * (tall ? 0.86 : 1)));
       const pose = {};
       for (const n of NUM) if (a[n] !== undefined || b[n] !== undefined) pose[n] = mix(a[n] ?? 0, b[n] ?? a[n] ?? 0, f);
-      m.step?.({ d, s, t, dt, enter: enter * thin, exit, pose, from: from1, f, hand: hand.on ? hand : { ...hand, on: false }, calm });
+      try { m.step?.({ d, s, t, dt, enter: enter * thin, exit, pose, from: from1, f, hand: hand.on ? hand : { ...hand, on: false }, calm }); } catch (err) { failed(`beat ${k}, prop ${q.i} (${p.kind ?? 'build'}), step`, err); m.step = null; }
       if (q.label) {
         const on = ss(-0.16, -0.04, d) * (hero ? 1 : 1 - ss(0.1, 0.22, s - end)) * (k === 0 ? ss(0.8, 1, opened) : 1);
         P.y -= (m.r || 0.7) * grow + 0.28;
@@ -397,15 +446,37 @@ export async function start(o) {
     /* camera */
     hand.sx += ((hand.on ? hand.x : 0) - hand.sx) * ease(dt, 3);
     hand.sy += ((hand.on ? hand.y : 0) - hand.sy) * ease(dt, 3);
+    const c0 = clamp(Math.floor(s), 0, Math.max(0, LAST - 1));
+    const c1 = Math.min(LAST, c0 + 1);
+    const cf = clamp(s - c0);
+    const way = calm ? {} : typeof list[c1].move === 'function' ? ask(list[c1].move, `beat ${c1}, camera move`, cf) : list[c1].move;
+    /* how far into the move: nothing at both ends */
+    const go = calm ? 0 : typeof list[c1].move === 'function' ? ss(0, 0.1, cf) * ss(1, 0.9, cf) : Math.sin(cf * Math.PI) ** 2;
+    const cs = calm || !way.snap ? s : s <= 0 || s >= LAST ? s : c0 + mix(cf, ss(0.24, 0.76, cf), way.snap);
+    const whole = way.turn && way.turn % 360 === 0;
     look.set(lookAt(s, 0), lookAt(s, 1), lookAt(s, 2));
-    pos.set(shot(s, 0) * (tall ? 0.45 : 1), shot(s, 1), shot(s, 2) * (tall ? 1.42 : 1)).add(look);
-    if (!small && !calm) { pos.x += hand.sx * 0.42; pos.y += hand.sy * 0.24; }
-    if (!calm) { pos.x += Math.sin(t * 0.31) * 0.05; pos.y += Math.sin(t * 0.47) * 0.04; }
+    const h0 = calm ? {} : held(list[c0].hold);
+    const h1 = calm ? {} : held(list[c1].hold);
+    const by = (n) => (calm ? 0 : mix(h0[n], h1[n], ss(0.2, 0.8, cf)));
+    const plus = (n) => (way[n] ?? 0) * go;
+    pos.set(shot(cs, 0) * (tall ? 0.45 : 1) + plus('right') * (tall ? 0.5 : 1) + by('right'), 0, (shot(cs, 2) + plus('back')) * (tall ? 1.42 : 1) + by('back'));
+    const turn = ((whole ? way.turn * ss(0, 1, cf) : plus('turn')) + by('turn')) * (Math.PI / 180);
+    if (turn) pos.applyAxisAngle(UP, turn);
+    /* never closer than arm's length, and never under the ground */
+    const flat = Math.hypot(pos.x, pos.z);
+    if (flat > 1e-3 && flat < 2 && Math.abs(shot(cs, 1)) < 3) pos.multiplyScalar(2 / flat);
+    pos.y = shot(cs, 1) + plus('up') + by('up');
+    if ((grounded[c0] || grounded[c1]) && pos.y < -1.3) pos.y = Math.max(pos.y, Math.min(-1.3, shot(cs, 1)));
+    pos.add(look);
+    if (!small && !calm) { pos.x += hand.sx * 0.42 * camera.follow; pos.y += hand.sy * 0.24 * camera.follow; }
     cam.position.copy(pos);
-    cam.fov = shot(s, 3) * (tall ? 1.42 : 1) + (calm ? 0 : Math.min(5, Math.abs(vel) * 2.2));
-    cam.up.set(calm ? 0 : Math.sin(clamp(vel, -2, 2) * 0.025), 1, 0);
+    const lensNow = shot(cs, 3) + plus('lens');
+    cam.fov = clamp(lensNow * (tall ? 1.42 : 1) + (calm ? 0 : Math.min(5, Math.abs(vel) * 2.2) * camera.kick), 8, 115);
+    cam.up.set(calm ? 0 : Math.sin(clamp(vel, -2, 2) * 0.025) * camera.kick, 1, 0);
     cam.setViewOffset(W, H, tall ? 0 : -W * frameAt(s, 0), tall ? -H * 0.17 : H * frameAt(s, 1), W, H);
     cam.lookAt(look);
+    const roll = calm ? 0 : shot(cs, 4) + plus('roll') + by('roll');
+    if (roll) cam.rotateZ((roll * Math.PI) / 180);
     cam.updateMatrixWorld();
     /* colours of the air */
     const i = Math.min(Math.max(0, LAST - 1), Math.floor(s));
@@ -416,20 +487,20 @@ export async function start(o) {
     back.uBase.value.copy(col.base);
     back.uA.value.copy(col.a);
     back.uB.value.copy(col.b);
-    ['uSmoke', 'uRays', 'uSun', 'uStars', 'uAurora'].forEach((u, k) => { back[u].value = air(s, k); });
+    AIR.forEach((n, k) => { back[`u${n[0].toUpperCase()}${n.slice(1)}`].value = air(s, k); });
     back.uDrift.value.set(pos.x * 0.03 - 0.15, pos.y * 0.03 + Math.sin(pos.z * 0.11) * 0.12);
     back.uSunP.value.set(tall ? 0.74 : 0.5 + frameAt(s, 0) * 0.95 - (pos.x - look.x) * 0.02, tall ? 0.6 : 0.44 - (pos.y - look.y) * 0.05);
-    key.intensity = mix(2.7, 2.5, lit);
+    key.intensity = mix(2.7, 2.5, lit) * light_.power;
     key.color.copy(col.key);
     rimA.color.copy(col.a).lerp(white, 0.25);
     rimB.color.copy(col.b).lerp(white, 0.25);
-    rimA.intensity = rimB.intensity = mix(5.5, 1.4, lit);
+    rimA.intensity = rimB.intensity = mix(5.5, 1.4, lit) * light_.rim;
     for (const l of [key, rimA, rimB]) l.target.position.copy(look);
-    key.position.copy(look).add(P.set(-3.4, 5.4, 7.2));
+    key.position.copy(look).add(P.set(...light_.from));
     rimA.position.copy(look).add(P.set(-6, 1.5, -3.5));
     rimB.position.copy(look).add(P.set(6, 2.5, -3.5));
-    hemi.intensity = mix(0.55, 1.5, lit);
-    scene.environmentIntensity = mix(0.45, 0.55, lit);
+    hemi.intensity = mix(0.55, 1.5, lit) * light_.fill;
+    scene.environmentIntensity = mix(0.45, 0.55, lit) * light_.shine;
     /* the hand */
     nd.set(hand.x, hand.y);
     caster.setFromCamera(nd, cam);
@@ -444,8 +515,8 @@ export async function start(o) {
 
     if (fx.gravity && !calm) gravity.begin(cam, hand, dt, hand.on && Math.hypot(hand.vx, hand.vy) > 0.02);
     placeProps(dt);
-    for (const { k, g } of own) { const end = k + spanOf(k); const enter = k ? ss(-0.8, -0.18, s - k) : opened; const exit = end === LAST ? 0 : ss(0.2, 0.62, s - end); g.visible = enter > 0 && (list[k].step ? exit < 1 || s < end + 0.9 : exit < 1); if (g.visible) list[k].step?.({ ...kit, group: g, d: s - k, s, t, dt, calm, hand, enter, exit }); }
-    for (const g of land) { const sharp = world[g.k].ground === 'crystals'; g.set((g.k ? ss(-0.8, -0.1, s - g.k) : 1) * (g.k + spanOf(g.k) === LAST ? 1 : 1 - ss(sharp ? 0.2 : 0.6, sharp ? 0.5 : 0.92, s - g.k - spanOf(g.k)))); }
+    for (const { k, g } of own) { const end = k + spanOf(k); const enter = k ? ss(-0.8, -0.18, s - k) : opened; const exit = end === LAST ? 0 : ss(0.2, 0.62, s - end); g.visible = enter > 0 && (list[k].step ? exit < 1 || s < end + 0.9 : exit < 1); if (!g.visible) continue; try { list[k].step?.({ ...kit, group: g, d: s - k, s, t, dt, calm, hand, enter, exit }); } catch (err) { failed(`beat ${k}, step`, err); list[k].step = null; } }
+    for (const g of land) { const { sharp } = g; const amount = (g.k ? ss(-0.8, -0.1, s - g.k) : 1) * (g.k + spanOf(g.k) === LAST ? 1 : 1 - ss(sharp ? 0.2 : 0.6, sharp ? 0.5 : 0.92, s - g.k - spanOf(g.k))); g.set(amount); if (g.step && amount > 0.004) try { g.step({ d: s - g.k, s, t, dt, calm, hand, enter: amount, exit: 0 }); } catch (err) { failed(`beat ${g.k}, world step`, err); g.step = null; } }
     for (const c of clouds) { c.set(c.amount * ss(-0.95, -0.5, s - c.k) * (1 - ss(0.75, 1.1, s - c.k - spanOf(c.k)))); c.u.uSun.value.copy(col.b).lerp(white, 0.45); c.u.uShadow.value.copy(col.a).lerp(col.base, 0.35); }
     for (const q of drifts) q.step(t, dt, pos, look, hand, q.amount(s), clear);
     dust.u.uCam.value.copy(pos);
@@ -478,7 +549,7 @@ export async function start(o) {
     lens.stir(dt, asp, stirs, burst);
     const F = lens.fin;
     /* pose the letters first: the bent copy is measured from where they are */
-    letters.forEach((l, k) => { if (Math.abs(s - k) < 0.6) poseLetters(l.chars, l.name, k === 0 && s < 0 ? 0 : (k === LAST && s > LAST) ? 0 : s - k, k === 0 ? clamp(opened * 1.2) : 1); });
+    letters.forEach((l, k) => { if (Math.abs(s - k) < 0.6) if (l.chars.length) try { poseLetters(l.chars, l.name, k === 0 && s < 0 ? 0 : (k === LAST && s > LAST) ? 0 : s - k, k === 0 ? clamp(opened * 1.2) : 1); } catch (err) { l.name = 'rise'; failed(`beat ${k}, letters`, err); } });
     o.onWords(s);
     if (raf) words.step(s, dt, stirs, burst, fx.words && !calm && opened >= 1);
     burst[3] = 0;
@@ -497,7 +568,7 @@ export async function start(o) {
     F.uTextA.value = wordsAt(Math.round(s), s, LAST).a;
     F.uFocus.value = pos.distanceTo(look) - 0.35;
     F.uBlur.value = (tall ? 0.42 : calm ? 0.5 : 0.75) * fx.focus;
-    F.uVel.value = calm ? 0 : Math.abs(vel) * 0.9;
+    F.uVel.value = calm ? 0 : Math.abs(vel) * 0.9 * camera.kick;
     F.uDirt.value = fx.glass * mix(1, 0.5, lit);
     F.uGlowAmt.value = fx.glow;
     F.uGrain.value = 0.034 * fx.grain;
@@ -548,10 +619,10 @@ export async function start(o) {
     fps += (1 / Math.max(raw, 0.001) - fps) * 0.05;
     if (opened < 1) opened = Math.min(1, opened + dt / 1.5);
     const w = want();
-    if (!hold) s += (w - s) * ease(dt, calm ? 60 : (story.weight ?? 4.6));
+    if (!hold) s += (w - s) * ease(dt, calm ? 60 : camera.weight);
     if (Math.abs(w - s) < 1e-4) s = w;
     stage.style.cursor = hand.on && !small && under() ? 'pointer' : '';
-    try { frame(dt); } catch (err) { dead = true; console.error('[storyworld] the scene stopped:', err); return; }
+    try { frame(dt); } catch (err) { dead = true; o.onDead?.(err); return; }
     pace(raw);
   };
   last = performance.now();
@@ -559,9 +630,9 @@ export async function start(o) {
   const topOf = (v) => { const r = track.getBoundingClientRect(); return r.top + scrollY + (clamp(v, 0, LAST) / Math.max(1, LAST)) * (r.height - H); };
 
   const world_ = {
-    last: LAST, kit, props,
+    last: LAST, kit, props, problems, camera: cam,
     /** Go there at once. For testing: engine.jump(2.5) shows the middle of a move. */
-    jump(v) { scrollTo({ top: topOf(v >= LAST ? LAST : undwell(v)), behavior: 'instant' }); s = was = clamp(v, 0, LAST); vel = 0; opened = 1; },
+    jump(v) { scrollTo({ top: topOf(v >= LAST ? LAST : undwell(v, linger)), behavior: 'instant' }); s = was = clamp(v, 0, LAST); vel = 0; opened = 1; },
     /** Scroll there. */
     go(v) { scrollTo({ top: topOf(v), behavior: calm ? 'auto' : 'smooth' }); },
     light(on) { if (light === on) return; light = on; setLight(); words.dirty(); },
@@ -613,7 +684,7 @@ export async function start(o) {
         if (r.r < r.l) continue;
         seen.push({ kind: q.p.kind ?? 'build', hero: !!q.hero, still: !!q.made.still, box: r });
       }
-      return { s, beat: k, W, H, mean, sd, small: lum.map((v) => Math.round(v * 255)), text, contrast: worst, props: seen, broken: props.filter((q) => ![...q.g.position, ...q.g.quaternion, ...q.g.scale].every(Number.isFinite)).map((q) => q.p.kind ?? 'build'), fps, res, calls: gl.info.render.calls, triangles: gl.info.render.triangles };
+      return { problems, s, beat: k, W, H, mean, sd, small: lum.map((v) => Math.round(v * 255)), text, contrast: worst, props: seen, broken: props.filter((q) => ![...q.g.position, ...q.g.quaternion, ...q.g.scale].every(Number.isFinite)).map((q) => q.p.kind ?? 'build'), fps, res, calls: gl.info.render.calls, triangles: gl.info.render.triangles };
     },
     dispose() {
       dead = true;

@@ -1,7 +1,7 @@
 {
   "name": "storyworld",
-  "description": "Reads a project, finds the story behind it, and builds a cinematic scroll-driven 3D website for it: moving camera, clouds, textures, thread, weightless objects, liquid pointer and living text.",
-  "version": "1.0.0",
+  "description": "Reads a project, finds the story behind it, and builds a cinematic scroll-driven 3D website for it, with a theme of its own: moving camera, clouds, textures, thread, weightless objects, liquid pointer and living text.",
+  "version": "1.1.0",
   "author": { "name": "Storyworld contributors" },
   "license": "MIT",
   "keywords": ["3d", "threejs", "webgl", "scrollytelling", "landing-page", "storytelling", "animation", "website", "design"]

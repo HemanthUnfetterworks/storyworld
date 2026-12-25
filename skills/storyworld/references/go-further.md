@@ -24,6 +24,8 @@ The data file is the floor, not the ceiling. The beat that carries the story des
 }
 ```
 
+A theme's place can be made the same way: `worlds: { mine: { smoke: 0.4, build(kit) {…}, step(now) {…} } }`.
+
 `build` runs once, `step` every frame from the moment `enter` leaves 0 until `exit` is over. Use both, or your scene pops in and out. `group` sits at the beat's place; the camera looks at its middle. A visible room of about 5 × 4 × 4.
 
 `step` gets everything `build` gets, and:

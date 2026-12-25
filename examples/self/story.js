@@ -8,15 +8,14 @@
  * The traveller:       the README: a page among pages, then dots, then a world
  * Colours:             ink blue for before, warm orange for the turn, green for after
  */
+import theme from './theme.js';
+
 const [INK, ORANGE, GREEN, LILAC] = ['#2b4bd8', '#ff6b35', '#2fa36b', '#8d6bff'];
 
 export default {
   title: 'Storyworld: every project has a story',
   description: 'A skill for AI coding tools. It reads your project, finds the story behind it, and builds a 3D website that tells it.',
-  theme: 'dark',
-  world: 'studio',
-  palette: { accent: ORANGE, colors: [INK, LILAC, ORANGE, GREEN] },
-  fonts: { heading: 'ui-rounded, "Avenir Next", "Segoe UI", system-ui, sans-serif', body: 'system-ui, sans-serif' },
+  theme,
   thread: { color: ORANGE },
   beats: [
     {
@@ -32,7 +31,7 @@ export default {
       id: 'read', title: 'It reads the project.', text: 'What it does, what it says, its colours, its pictures. Then it asks who needed this, and why.', world: 'studio', shot: 'front', side: 'right', tint: [LILAC, ORANGE],
       props: [{ kind: 'dots', text: 'README', size: 0.86, at: [-0.35, 0, 0], count: 14000, dot: 0.5, colors: ['#ffffff', ORANGE, '#ffd0a8'], then: [{ form: 'sphere' }] }],
     },
-    { id: 'world', stay: true, title: 'And makes it a world.', text: 'One thread runs through it, from the first problem to the last button.', side: 'right', shot: 'front', tint: [ORANGE, LILAC], letters: 'wave' },
+    { id: 'world', stay: true, title: 'And makes it a world.', text: 'One thread runs through it, from the first problem to the last button.', side: 'right', shot: 'front', tint: [ORANGE, LILAC], letters: 'wave', move: 'around' },
     {
       id: 'touch', title: 'Go on, touch it.', text: 'Things drift and find their way back. The air is a real liquid. Even the words bend.', world: 'sky', shot: 'front', tint: ['#ff8a4c', INK], letters: 'flip',
       props: [

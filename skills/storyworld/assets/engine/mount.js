@@ -1,6 +1,7 @@
 import { html } from './html.js';
 import { clamp, wordsAt } from './util.js';
 import { palette } from './palette.js';
+import { resolve } from './resolve.js';
 
 export { html };
 
@@ -13,7 +14,8 @@ export { html };
  * options.base  where relative image paths in the story start from (default: the page)
  * options.wait  true: fetch the 3D only after the visitor's first move or scroll. Default for embedded stories.
  */
-export function mount(root, story, options = {}) {
+export function mount(root, from, options = {}) {
+  const story = resolve(from);
   const last = story.beats.length - 1;
   const own = !root.querySelector('.sw-track');
   if (own) root.innerHTML = html(story);
@@ -31,7 +33,7 @@ export function mount(root, story, options = {}) {
   let live = true;
 
   const isLight = () => {
-    if (story.theme === 'light' || story.theme === 'dark') return story.theme === 'light';
+    if (story.mode === 'light' || story.mode === 'dark') return story.mode === 'light';
     const el = document.documentElement;
     const said = el.dataset.theme ?? el.dataset.mode ?? el.dataset.colorScheme ?? (el.classList.contains('dark') ? 'dark' : el.classList.contains('light') ? 'light' : '');
     return said ? said.includes('light') : !matchMedia('(prefers-color-scheme: dark)').matches;
@@ -100,34 +102,51 @@ export function mount(root, story, options = {}) {
     const wake = () => { signs.forEach((s) => removeEventListener(s, wake)); ok(); };
     signs.forEach((s) => addEventListener(s, wake, { passive: true, signal: off.signal }));
   });
-  const ready = (async () => {
+  /** No WebGL, or the scene cannot go on: the same words as an ordinary page. */
+  const simple = (err) => {
+    if (!live) return null;
+    console.error('[storyworld]', err);
+    engine?.dispose();
+    engine = null;
+    root.classList.remove('sw-wait', 'sw-on');
+    root.classList.add('sw-plain');
+    beats.forEach((b) => { b.inert = false; b.removeAttribute('style'); });
+    root.querySelector('.sw-tags')?.replaceChildren();
+    return null;
+  };
+  let tries = 0;
+  const begin = async () => {
     try {
-      await asked();
-      if (!live) return null;
       const { start } = await import('./engine.js');
       if (!live) return null;
       const e = await start({
         root, stage, track, beats, canvas: root.querySelector('canvas'), tags: root.querySelector('.sw-tags'), story, light: isLight(), base: options.base ?? document.baseURI,
         onLoad: (p) => { if (loader) loader.style.transform = `scaleY(${p})`; }, onWords: words, alive: () => live,
+        /* phones take the graphics away from pages in the background. Once, start again on a new canvas; then give up politely. */
+        onDead: (err) => {
+          if (!live) return;
+          if (tries++ || !/graphics card/.test(err?.message)) { simple(err); return; }
+          engine?.dispose();
+          engine = null;
+          root.querySelector('.sw-tags').replaceChildren();
+          const old = root.querySelector('canvas');
+          old.replaceWith(old.cloneNode());
+          root.classList.replace('sw-on', 'sw-wait');
+          begin();
+        },
       });
       if (!live) { e.dispose(); return null; }
       engine = e;
       dress();
       root.classList.replace('sw-wait', 'sw-on');
       return e;
-    } catch (err) {
-      /* no WebGL, or the scene failed: the same words as an ordinary page */
-      if (!live) return null;
-      console.error('[storyworld]', err);
-      root.classList.remove('sw-wait');
-      root.classList.add('sw-plain');
-      beats.forEach((b) => { b.inert = false; b.removeAttribute('style'); });
-      return null;
-    }
-  })();
+    } catch (err) { return simple(err); }
+  };
+  const ready = asked().then(() => (live ? begin() : null));
   const world = {
     ready,
     last,
+    mode: story.mode,
     get engine() { return engine; },
     go: goto,
     dispose() {

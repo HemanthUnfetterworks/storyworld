@@ -4,7 +4,7 @@ The engine is plain ES modules, one stylesheet, and three.js **0.188.0** exactly
 
 ## An ordinary page
 
-`node scripts/new.mjs <folder>` gives `index.html`, `story.js`, `storyworld/` and `vendor/three/`. Put the folder on any static host. It needs a server, not `file://`. After changing words: `new.mjs <folder> --words`.
+`node scripts/new.mjs <folder>` gives `index.html`, `story.js`, `theme.js`, `brief.md`, `storyworld/` and `vendor/three/`. Put the folder on any static host. It needs a server, not `file://`. After changing words: `new.mjs <folder> --words`.
 
 ## With a bundler
 
@@ -13,7 +13,7 @@ node scripts/new.mjs <folder inside the source> --bundler
 npm install three@0.188.0
 ```
 
-This gives `storyworld/`, `story.js` and `StoryWorld.jsx`. If the project already has another version of three, install this one under an alias only if both are needed; otherwise ask before changing it.
+This gives `storyworld/`, `story.js`, `theme.js`, `brief.md` and `StoryWorld.jsx`. If the project already has another version of three, install this one under an alias only if both are needed; otherwise ask before changing it.
 
 **Next.js** (App Router). A new route, or a section of a page:
 
@@ -30,6 +30,8 @@ import StoryPage from './StoryPage';
 export const metadata = { title: story.title, description: story.description };
 export default function Page() { return <StoryPage />; }
 ```
+
+Keep `import story` inside the client file, as above: a theme can hold functions, and those cannot be passed from a server component.
 
 Client components are rendered on the server too, so the words are in the HTML. The files are plain JavaScript; Next's TypeScript projects accept them because `allowJs` is on by default.
 
@@ -70,6 +72,10 @@ Pictures: files in `public/` (or `static/`) are written as `/story/logo.png` in 
 
 It scrolls by itself. Do not put it behind a button or a "play" door.
 
+## Updating the engine
+
+`node scripts/new.mjs <folder> --engine` replaces `storyworld/` only. `story.js` and `theme.js` are yours and stay. Stories from before themes (`theme: 'dark'`, `travel`, `weight`, `pace` in the story) still work.
+
 ## Content security policy
 
 The words carry inline `style` attributes (`style-src 'unsafe-inline'`, or `style-src-attr`). Needs `img-src blob: data:` only if you load GLB files with pictures inside, and `'wasm-unsafe-eval'` for meshopt-compressed GLB. The ordinary page has one inline import map and one inline script: give them a nonce, or move the script to a file.
@@ -89,4 +95,4 @@ The words carry inline `style` attributes (`style-src 'unsafe-inline'`, or `styl
 
 ## Going live
 
-Deploy only when the person asks. Before that: `check.mjs` on the built version, not only on the dev server; a social picture (a screenshot of the strongest beat, 1200 × 630); real links on the last beat; no keys, private data or real customers' names in `story.js`, because everyone can read it.
+Deploy only when the person asks. Before that: `check.mjs` on the built version, not only on the dev server; a social picture (a screenshot of the strongest beat, 1200 × 630); real links on the last beat; `brief.md` deleted or left out; no keys, private data or real customers' names in `story.js`, because everyone can read it.

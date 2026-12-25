@@ -44,7 +44,7 @@ export const FULL = /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Posi
 export const BACK = /* glsl */ `
 varying vec2 vUv;
 uniform vec3 uBase, uA, uB, uLampC;
-uniform float uT, uAspect, uLight, uStir, uSmoke, uRays, uSun, uStars, uAurora;
+uniform float uT, uAspect, uLight, uStir, uSmoke, uRays, uSun, uStars, uAurora, uWash, uPaper, uGrid, uHalo, uBands;
 uniform vec2 uDrift, uSunP;
 uniform sampler2D uFlow, uDye;
 uniform vec4 uGlow[2];
@@ -72,6 +72,23 @@ void main(){
   float body = mix(.5, smoothstep(.30, .72, sm), uSmoke);
   if (uLight < .5) { c *= mix(.42, 1.55, body); c += (uA + uB) * .16 * ink * (.4 + body); }
   else { c = mix(c, vec3(1.), body * .28); c = mix(c, uB, ink * .22); }
+  // graphic grounds: a clean run of two colours, flat paper, a drawn grid, flat strips, one big disc behind the subject
+  if (uWash > .01) c = mix(c, mix(uB, uA, smoothstep(-.05, 1.05, vUv.y + p.x * .12)) * mix(.8, 1., uLight), uWash);
+  if (uBands > .01) {
+    float y = vUv.y + (vn(vec2(p.x * 1.1 + 3., floor(vUv.y * 7.) * 5.)) - .5) * .16, k = clamp(floor(y * 7.) / 6., 0., 1.);
+    c = mix(c, mix(uB, uA, k) * mix(.35 + .65 * k, 1., uLight), uBands);
+  }
+  if (uPaper > .01) { float f = vn(vUv * vec2(uAspect, 1.) * 420.) * .5 + vn(vUv * vec2(uAspect * 90., 700.)) * .5; c = mix(c, mix(uBase, uA, .10) * (.965 + .07 * f), uPaper); }
+  if (uHalo > .01) {
+    vec2 q = (vUv - uSunP) * vec2(uAspect, 1.); float d = length(q + fl * .03), e = fwidth(d);
+    c = mix(c, mix(uB, uLampC, .15) * mix(1.15, 1., uLight), smoothstep(.30 + e, .30 - e, d) * uHalo);
+  }
+  if (uGrid > .01) {
+    vec2 q = (vUv - .5) * vec2(uAspect, 1.) * 16. + uDrift * 22. - fl * 1.2, w = fwidth(q);
+    vec2 f1 = abs(fract(q - .5) - .5) / w, f5 = abs(fract(q / 5. - .5) - .5) / w * 5.;
+    float g = max((1. - smoothstep(.4, 1.3, min(f1.x, f1.y))) * .28, (1. - smoothstep(.6, 1.7, min(f5.x, f5.y))) * .6);
+    c = mix(c, mix(uB, vec3(1.), .25 * (1. - uLight)), g * uGrid * .55);
+  }
   // light carried by things in the scene: the head of the thread, a glowing prop
   for (int i = 0; i < 2; i++) {
     float d = length((vUv - uGlow[i].xy) * vec2(uAspect, 1.));
@@ -161,7 +178,9 @@ void main(){
 export const FINAL = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D uMap, uDepth, uSoft, uBloom, uSmudge, uFlow, uDye, uWords;
-uniform float uStir, uNear, uFar, uFocus, uBlur, uGlowAmt, uT, uAspect, uLight, uDirt, uVel, uGrain, uDot, uWOn;
+uniform float uStir, uNear, uFar, uFocus, uBlur, uGlowAmt, uT, uAspect, uLight, uDirt, uVel, uGrain, uDot, uWOn, uVig, uDuo, uFade, uKind, uCell, uAmt;
+uniform vec4 uGrade; // exposure, contrast, saturation, warmth
+uniform vec3 uDuoA, uDuoB, uKeepC; uniform float uKeep;
 uniform vec2 uPx;
 uniform float uTextA;
 uniform vec3 uWInk, uWDim, uBg, uTint;
@@ -172,6 +191,12 @@ float zAt(vec2 u){ float d = texture2D(uDepth, u).x; return uNear * uFar / (uFar
 vec3 tone(vec3 x){ x = max(x, 0.); return clamp(x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14), 0., 1.); }
 float bayer2(vec2 a){ a = floor(a); return fract(a.x / 2. + a.y * a.y * .75); }
 float bayer8(vec2 a){ return bayer2(a * .25) * .0625 + bayer2(a * .5) * .25 + bayer2(a); }
+/* outlines: the raw depth of a flat surface is a straight line on the screen, so only real edges and corners are left */
+float edgeAt(vec2 u, float w){ vec2 e = uPx * w; float m = texture2D(uDepth, u).x;
+  float d = abs(texture2D(uDepth, u + vec2(e.x, 0.)).x + texture2D(uDepth, u - vec2(e.x, 0.)).x - 2. * m) + abs(texture2D(uDepth, u + vec2(0., e.y)).x + texture2D(uDepth, u - vec2(0., e.y)).x - 2. * m);
+  return smoothstep(.0004, .0022, d) * (1. - smoothstep(16., 30., zAt(u))); }
+/* one ink as round dots in a turned grid; v is how much of it there is */
+float dotsOf(float v, float a, float size){ vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * gl_FragCoord.xy / size; float d = length(fract(q) - .5), r = sqrt(clamp(v, 0., 1.)) * .74, e = .9 / size; return smoothstep(r + e, r - e, d); }
 float side(float x){ return x < .28 ? mix(.62, .38, x / .28) : .38 * (1. - clamp((x - .28) / .26, 0., 1.)); }
 float ends(float y){ return .70 * (1. - clamp((y - .20) / .32, 0., 1.)); }
 void main(){
@@ -237,8 +262,38 @@ void main(){
   c += (bl + .02) * sm.g * uDirt * (uLight > .5 ? -.2 : .7);
   c = mix(c, bl, sm.a * dirt * .10);
 
-  float vg = dot(uv0 - .5, uv0 - .5); c *= 1. - vg * (uLight > .5 ? .28 : .95);
+  float vg = dot(uv0 - .5, uv0 - .5); c *= 1. - vg * uVig * (uLight > .5 ? .28 : .95);
   c = tone(c * (uLight > .5 ? 1.02 : 1.1)); c = pow(c, vec3(1. / 2.2));
+
+  // the theme's grade: before the ground behind the words, so words stay readable in every style
+  c = (c * uGrade.x - .5) * uGrade.y + .5;
+  float gy = dot(c, vec3(.299, .587, .114)); 
+  { /* less colour, but the one that matters may stay */
+    vec3 q = c - gy, w = uKeepC - dot(uKeepC, vec3(.299, .587, .114));
+    float same = smoothstep(.86, .96, dot(q, w) / (length(q) * length(w) + 1e-4)) * smoothstep(.07, .2, length(q));
+    c = mix(vec3(gy), c, mix(uGrade.z, max(1., uGrade.z), same * uKeep)); }
+  c = clamp(c * vec3(1. + uGrade.w * .14, 1. + uGrade.w * .02, 1. - uGrade.w * .16), 0., 1.);
+  if (uDuo > 0.) c = mix(c, mix(uDuoA, uDuoB, clamp(gy, 0., 1.)), uDuo);
+  c = mix(c, uBg, uFade);
+  if (uKind > .5) {
+    vec3 was = c; float y = dot(c, vec3(.299, .587, .114));
+    if (uKind < 1.5) { // print: three inks, each with its own grid
+      vec3 v = uLight > .5 ? 1. - c / max(uBg, .2) : c;
+      vec3 m = vec3(dotsOf(v.r, .26, uCell), dotsOf(v.g, 1.31, uCell), dotsOf(v.b, .785, uCell));
+      c = uLight > .5 ? uBg * (1. - m * .92) : max(uBg, m * mix(vec3(y), c, .5) * 1.7);
+    } else if (uKind < 2.5) { // poster: a few flat tones and an outline
+      float n = max(uCell, 2.), q = (floor(y * n) + smoothstep(.35, .65, fract(y * n))) / n; c = clamp(c * (q + .04) / max(y, .04), 0., 1.);
+      c = mix(c, uLight > .5 ? uWInk : uBg, edgeAt(u, 1.6) * .85);
+    } else if (uKind < 3.5) { // ink: a drawing, with a wash of the colour that was there
+      float t = uLight > .5 ? 1. - y : y; vec2 h = gl_FragCoord.xy / uCell;
+      float a1 = smoothstep(.16, .0, abs(fract((h.x + h.y) * .5) - .5) - t * .26 + .06) * step(.34, t), a2 = smoothstep(.16, .0, abs(fract((h.x - h.y) * .5) - .5) - t * .2 + .08) * step(.62, t);
+      c = mix(uBg, c, .26); c = mix(c, uWInk, max(a1, a2) * .32); c = mix(c, uWInk, edgeAt(u, 1.4) * .95);
+    } else { // scan: a glass tube
+      float r = fract(gl_FragCoord.y / uCell), x = mod(gl_FragCoord.x / uCell * 3., 3.);
+      vec3 tri = vec3(step(x, 1.), step(1., x) * step(x, 2.), step(2., x)); c *= (.62 + .62 * sin(r * 3.1416)) * mix(vec3(1.), tri * 2.1 + .25, .32); c += was * .05;
+    }
+    c = mix(was, clamp(c, 0., 1.), uAmt);
+  }
 
   if (uDot > 0.) {
     // ordered dither: every cell is either ground or ink, and the ink keeps the colour of the light

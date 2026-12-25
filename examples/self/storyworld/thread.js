@@ -6,10 +6,10 @@ import { rng } from './util.js';
  * One thread of spun yarn through the whole story. It is drawn as you scroll, its head lights the way to the next beat, and
  * the pointer can pluck it. Use it when the story has something that connects every step: a request, a trip, a debt, a day.
  */
-export function makeThread(points, kit, color) {
+export function makeThread(points, kit, color, width = 1) {
   const path = new T.CatmullRomCurve3(points, false, 'centripetal');
   const u = { ...kit.lens.shared, uHead: { value: 0 }, uLen: { value: path.getLength() }, uShow: { value: 1 }, uFrom: { value: 1.2 }, uC: { value: new T.Color(color) } };
-  const line = new T.Mesh(new T.TubeGeometry(path, kit.small ? 900 : 1600, 0.026, 9), new T.ShaderMaterial({
+  const line = new T.Mesh(new T.TubeGeometry(path, kit.small ? 900 : 1600, 0.026 * width, 9), new T.ShaderMaterial({
     uniforms: u, transparent: true,
     vertexShader: `varying float vK, vA, vZ; varying vec3 vN, vV; ${FLOW}
       void main(){ vK = uv.x; vA = uv.y; vN = normalize(normalMatrix * normal); vec4 w = modelMatrix * vec4(position, 1.); vec3 f = flowWorld(projectionMatrix * viewMatrix * w); w.xyz += f / (1. + length(f) * .5) * .22;

@@ -50,7 +50,7 @@ export function makeWords(stage, beats, u, last) {
             range.setEnd(n, j);
             const q = range.getBoundingClientRect();
             /* the box of a letter can be taller or shorter than the font's own box: centre one in the other */
-            g.fillText(c.textTransform === 'uppercase' ? ch.toUpperCase() : ch, q.left, q.top + (q.height - up - down) / 2 + up);
+            g.fillText(c.textTransform === 'uppercase' ? ch.toUpperCase() : c.textTransform === 'lowercase' ? ch.toLowerCase() : ch, q.left, q.top + (q.height - up - down) / 2 + up);
           }
           i = j;
         }

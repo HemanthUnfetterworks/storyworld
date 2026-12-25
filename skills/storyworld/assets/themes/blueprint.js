@@ -1,0 +1,26 @@
+export default {
+  name: 'blueprint',
+  about: 'A drawing on blue paper. White outlines, hatching, a measured grid, a camera that swings like a compass.',
+  fits: 'engineering architecture infrastructure api database cli compiler hardware technical precise build construction schema protocol',
+  mode: 'dark',
+  palette: { accent: '#ffd23f', colors: ['#7fb4ff', '#c9deff', '#ffd23f', '#8ef0d0'], dark: { bg: '#0d3a8c', fg: '#f4f8ff', dim: '#d0e0ff' }, light: { bg: '#f3f6fb', fg: '#0d3a8c', dim: '#2d4f94' } },
+  air: { dark: { base: '#0d3a8c', tint: 0.3 }, light: { base: '#f3f6fb', tint: 0.3 } },
+  fonts: { heading: '"SF Mono", Menlo, Consolas, "Cascadia Code", monospace', body: '"SF Mono", Menlo, Consolas, "Cascadia Code", monospace' },
+  type: { weight: 500, spacing: '-.055em', line: 1.04, size: 0.8, text: 0.88 },
+  ui: { button: 'line', radius: 2, rail: 'bars' },
+  letters: 'type',
+  light: { lamps: 'softbox', rim: 0.4, fill: 1.6 },
+  finish: { kind: 'ink', size: 5, vignette: 0.1 },
+  effects: { glass: 0, grain: 0.3, glow: 0.15, focus: 0, fluid: 0.4 },
+  thread: { width: 0.5 },
+  camera: {
+    travel: 'stairs', cycle: ['over', 'high', 'front', 'top'], move: 'swing', hold: 'still', weight: 5.4, lens: 0.72, distance: 1.36, follow: 0.5, kick: 0.2,
+    shots: { plan: [0, 7.4, 2.6, 34], section: [0, 0, 11, 24], iso: [5.2, 4.6, 5.2, 34] },
+  },
+  worlds: {
+    before: { smoke: 0, grid: 1, wash: 0 },
+    crowd: { smoke: 0, grid: 1, scenery: { kind: 'block', layout: 'field', count: 40, color: '#7fb4ff', size: [0.6, 4.2] }, ground: { kind: 'grid', color: '#0d3a8c', line: '#7fb4ff' } },
+    turn: { smoke: 0, grid: 1, halo: 0.16, ground: { kind: 'grid', color: '#0d3a8c', line: '#c9deff' } },
+    after: { smoke: 0, grid: 0.6, ground: { kind: 'contours', color: '#1a4ba3', color2: '#0d3a8c', line: '#c9deff', height: 2.4 } },
+  },
+};

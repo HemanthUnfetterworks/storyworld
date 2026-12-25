@@ -8,7 +8,7 @@ export function patch(source, chunk, code) {
 }
 
 /** Lamps in a dark studio. Without something to reflect, metal is black and glass is invisible. */
-export function studio(gl, light, warm = '#ffc98a', cool = '#9fd0ff') {
+export function studio(gl, light, warm = '#ffc98a', cool = '#9fd0ff', rig = 'studio') {
   const scene = new T.Scene();
   const lamp = (c, power, w, h, x, y, z) => {
     const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(power), side: T.DoubleSide }));
@@ -17,12 +17,15 @@ export function studio(gl, light, warm = '#ffc98a', cool = '#9fd0ff') {
     scene.add(m);
   };
   scene.background = new T.Color(light ? '#b9c3cf' : '#141a26');
-  lamp('#fff3e2', light ? 5 : 8, 4, 2, 0, 7, 1);
-  lamp(warm, light ? 3 : 7, 0.9, 6, -7, 3, 2);
-  lamp(cool, light ? 3 : 7, 1.1, 7, 7, 3, -1);
-  lamp('#ffffff', 4, 6, 0.3, 0, 4, -7);
-  lamp('#c79cff', light ? 1.5 : 3, 0.5, 5, 4, 1, 7);
-  lamp('#8fb0d0', light ? 1.5 : 0.8, 9, 2.5, 0, 1.6, 8);
+  /* what shiny things reflect. Your own: a list of [colour, power, width, height, x, y, z] */
+  const RIGS = {
+    studio: [['#fff3e2', light ? 5 : 8, 4, 2, 0, 7, 1], [warm, light ? 3 : 7, 0.9, 6, -7, 3, 2], [cool, light ? 3 : 7, 1.1, 7, 7, 3, -1], ['#ffffff', 4, 6, 0.3, 0, 4, -7], ['#c79cff', light ? 1.5 : 3, 0.5, 5, 4, 1, 7], ['#8fb0d0', light ? 1.5 : 0.8, 9, 2.5, 0, 1.6, 8]],
+    softbox: [['#ffffff', light ? 4 : 6, 9, 7, 0, 7, 2], ['#ffffff', 2, 5, 6, -8, 1, 2], ['#ffffff', 1.2, 5, 6, 8, 1, 2]],
+    strips: [['#ffffff', 9, 0.35, 9, -6, 1, 4], ['#ffffff', 9, 0.35, 9, 6, 1, 4], [warm, 8, 0.5, 9, -7, 1, -3], [cool, 8, 0.5, 9, 7, 1, -3], ['#ffffff', 6, 8, 0.25, 0, 6, 0]],
+    dusk: [[warm, light ? 5 : 9, 14, 1.2, -5, 0.6, -6], [cool, 1.6, 12, 6, 0, 7, 3], [warm, 4, 1.5, 5, 7, 1, 2]],
+    bare: [['#ffffff', 16, 1.6, 1.6, -5, 6, 4]],
+  };
+  for (const l of Array.isArray(rig) ? rig : (RIGS[rig] ?? RIGS.studio)) lamp(...l);
   const pm = new T.PMREMGenerator(gl);
   const target = pm.fromScene(scene, 0.015);
   pm.dispose();
@@ -47,18 +50,31 @@ const LOOKS = {
   glass: [{ roughness: 0.04, transmission: 1, thickness: 0.8, ior: 1.32, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.3, iridescence: 0.3 }, [5, 0, 0.02, 0]],
 };
 const DEFAULT_COLOR = { gold: '#eaa93a', steel: '#aab2bd', chrome: '#e8edf4', glass: '#f4faff', paper: '#f4efe4', stone: '#8c8a86', clay: '#d8785a', holo: '#9fb2ff' };
-export const hasColor = (look) => look in DEFAULT_COLOR;
-export const LOOK_NAMES = Object.keys(LOOKS);
+
+/**
+ * The looks of one story: the built-in ones, and what its theme adds or exchanges.
+ *   looks: { felt: { from: 'velvet', roughness: 0.95, color: '#c33', surface: [grain size, colour variation, bump, brushed] } }
+ *   swap:  { plastic: 'felt' }   everything that would be plastic is felt
+ */
+export function lookbook({ looks = {}, swap = {} } = {}) {
+  const find = (name, seen = []) => {
+    if (seen.includes(name)) { if (LOOKS[name]) return [name, ...LOOKS[name], DEFAULT_COLOR[name]]; throw new Error(`storyworld: the look "${name}" is made from itself.`); }
+    const own = looks[name];
+    if (!own) { if (!LOOKS[name]) throw new Error(`storyworld: unknown look "${name}". Use one of: ${[...Object.keys(looks), ...Object.keys(LOOKS)].join(', ')}.`); return [name, ...LOOKS[name], DEFAULT_COLOR[name]]; }
+    const { from = 'plastic', color, surface, ...settings } = own;
+    const [root, s, grain, tone] = find(from, [...seen, name]);
+    return [root, { ...s, ...settings }, surface ?? grain, color ?? tone];
+  };
+  const known = (name) => find(swap[name] ?? name);
+  return { look: (name = 'plastic', color, extra = {}) => material(known(name), color, extra), hasColor: (name = 'plastic') => known(name)[3] !== undefined };
+}
 
 /** A material with a real surface: grain, small dents and colour that is never quite even. All worked out in the shader. */
-export function makeLook(name = 'plastic', color, extra = {}) {
-  const look = LOOKS[name];
-  if (!look) throw new Error(`storyworld: unknown look "${name}". Use one of: ${LOOK_NAMES.join(', ')}.`);
-  const [settings, surface] = look;
-  const c = new T.Color(color ?? DEFAULT_COLOR[name] ?? '#ffffff');
+function material([name, settings, surface, own], color, extra) {
+  const c = new T.Color(color ?? own ?? '#ffffff');
   const mat = new T.MeshPhysicalMaterial({ color: c, ...settings, ...extra });
   if (settings.sheen) mat.sheenColor = c.clone().lerp(new T.Color('#fff'), 0.4);
-  if (name === 'glow') { mat.emissive = c.clone(); mat.emissiveIntensity = extra.emissiveIntensity ?? 1.6; }
+  if (name === 'glow') { mat.emissive = c.clone(); mat.emissiveIntensity = extra.emissiveIntensity ?? settings.emissiveIntensity ?? 1.6; }
   if (name === 'glass') { mat.attenuationColor = c.clone(); mat.attenuationDistance = 2.5; }
   const u = { uSurf: { value: new T.Vector4(...surface) } };
   mat.onBeforeCompile = (s) => {
