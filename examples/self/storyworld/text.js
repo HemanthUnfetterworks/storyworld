@@ -63,6 +63,66 @@ export function poseLetters(chars, how, d, intro = 1) {
       const { x = 0, y = 0, r = 0, rx = 0, s = 1, a = 1, blur = 0, clip } = f(e, dir, c.r, c.k);
       css = `transform:translate(${x.toFixed(3)}em,${y.toFixed(3)}em) rotate(${r.toFixed(1)}deg) rotateX(${rx.toFixed(1)}deg) scale(${s.toFixed(3)});opacity:${a.toFixed(3)};${blur ? `filter:blur(${blur.toFixed(3)}em);` : ''}${clip ? `clip-path:inset(${dir > 0 ? `-20% -20% ${(y * 100).toFixed(1)}% -20%` : `${(-y * 100).toFixed(1)}% -20% -20% -20%`});` : ''}`;
     }
-    if (css !== c.was) { c.el.style.cssText = css; c.was = css; }
+    if (css !== c.was) { for (const k of ['transform', 'opacity', 'filter', 'clip-path']) c.el.style.removeProperty(k); for (const part of css.split(';')) { const i = part.indexOf(':'); if (i > 0) c.el.style.setProperty(part.slice(0, i), part.slice(i + 1)); } c.was = css; }
   }
+}
+
+/**
+ * What the letters of a title do under the pointer. They stay real text; every letter is on its own small spring.
+ * how: lift, spread, grow, glow, wave.
+ */
+export function makeHover(how, strength = 1, size = 1) {
+  let [chars, rest, moving] = [null, [], false];
+  const quiet = () => { for (const c of chars ?? []) for (const k of ['translate', 'scale', 'rotate', 'color', 'text-shadow']) c.el.style.removeProperty(k); moving = false; };
+  return {
+    /** p: the pointer in the page, or null. Measures the letters once they stand still. */
+    step(now, p, dt, t) {
+      if (now !== chars) { quiet(); chars = now; rest = []; }
+      if (!chars?.length || (!p && !moving)) return;
+      if (!rest.length) rest = chars.map((c) => { const r = c.el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, h: r.height, k: 0, v: 0, X: 0, Y: 0 }; });
+      const R = Math.max(60, (rest[0]?.h ?? 60) * 1.5) * size;
+      moving = false;
+      chars.forEach((c, i) => {
+        const q = rest[i];
+        const [dx, dy] = p ? [q.x - p.x, q.y - p.y] : [9e9, 9e9];
+        const l = Math.hypot(dx, dy);
+        const to = p ? Math.max(0, 1 - l / R) ** 1.4 : 0;
+        if (to > 0.01) { q.X = dx / Math.max(l, 1); q.Y = dy / Math.max(l, 1); }
+        for (let n = 0; n < 2; n++) { q.v += ((to - q.k) * 190 - q.v * 19) * dt * 0.5; q.k += q.v * dt * 0.5; }
+        if (Math.abs(q.k) < 0.002 && Math.abs(q.v) < 0.02 && !to) { if (q.on) { q.on = false; for (const k of ['translate', 'scale', 'rotate', 'color', 'text-shadow']) c.el.style.removeProperty(k); } return; }
+        moving = q.on = true;
+        const [k, e] = [q.k * strength, c.el.style];
+        if (how === 'lift') { e.translate = `0 ${(-0.22 * k).toFixed(3)}em`; e.rotate = `${(q.X * 7 * k).toFixed(2)}deg`; }
+        else if (how === 'spread') e.translate = `${(q.X * 0.34 * k).toFixed(3)}em ${(q.Y * 0.26 * k).toFixed(3)}em`;
+        else if (how === 'grow') { e.scale = (1 + 0.42 * k).toFixed(3); e.translate = `${(q.X * 0.14 * k).toFixed(3)}em 0`; }
+        else if (how === 'glow') { e.color = `color-mix(in srgb,var(--sw-accent) ${Math.round(100 * Math.min(1, Math.max(0, k * 1.4)))}%,var(--sw-fg))`; e.textShadow = `0 0 ${(0.45 * k).toFixed(2)}em var(--sw-accent)`; }
+        else if (how === 'wave') e.translate = `0 ${(Math.sin(t * 6 + q.x * 0.02) * 0.17 * k).toFixed(3)}em`;
+      });
+    },
+    dirty() { quiet(); rest = []; },
+  };
+}
+
+/** A picture or colours inside the letters of a title. fill: './photo.jpg', or ['#f60', '#fc0'], or { image, veil } or { colors, angle }. */
+export function fillLetters(h, chars, fill, src) {
+  const q = typeof fill === 'string' ? { image: fill } : Array.isArray(fill) ? { colors: fill } : fill;
+  /* a veil of the ink over a picture keeps its dark parts readable */
+  const veil = `color-mix(in srgb,var(--sw-fg) ${Math.round(100 * (q.veil ?? 0.45))}%,transparent)`;
+  const paint = q.image ? `linear-gradient(${veil},${veil}),url("${src(q.image)}")` : `linear-gradient(${q.angle ?? 100}deg,${q.colors.join(',')})`;
+  h.classList.add('sw-filled');
+  const lay = () => {
+    const [W, H] = [h.offsetWidth, h.offsetHeight];
+    if (!W) return;
+    /* one picture behind the whole title; every letter shows its own part of it */
+    const k = q.ratio ? Math.max(W / q.ratio, H) : 0;
+    /* a little wider than the words, so it can slide behind them */
+    const [w, t] = q.ratio ? [k * q.ratio * 1.24, k * 1.24] : [W * 1.24, H * 1.24];
+    for (const el of chars.length ? chars.map((c) => c.el) : [h]) {
+      let [x, y] = [0, 0];
+      for (let n = el; n && n !== h; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; if (n.offsetParent === h.offsetParent) { x -= h.offsetLeft; y -= h.offsetTop; break; } }
+      Object.assign(el.style, { backgroundImage: paint, backgroundSize: `${w}px ${t}px`, backgroundPosition: `calc(${(-x - (w - W) / 2).toFixed(1)}px + var(--sw-fx,0px)) ${(-y - (t - H) / 2).toFixed(1)}px` });
+    }
+  };
+  /** to: -1 to 1 */
+  return { lay, slide(to) { h.style.setProperty('--sw-fx', `${(to * h.offsetWidth * 0.1).toFixed(1)}px`); }, set ratio(v) { q.ratio = v; lay(); } };
 }

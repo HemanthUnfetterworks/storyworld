@@ -25,6 +25,9 @@ export const MOVES = {
 export const HOLDS = {
   drift: { right: 0.05, up: 0.04 }, still: {}, sway: { turn: 5, up: 0.08, rate: 0.6 }, breathe: { back: 0.32, up: 0.05, rate: 0.7 }, float: { right: 0.2, up: 0.22, roll: 0.9, rate: 0.8 }, hand: { shake: 1 },
 };
+/** The way the camera travels along between beats (`path` in the story). None of them is a real road. */
+export const PATHS = ['lines', 'ribbon', 'stream', 'steps'];
+export const PATH_KEYS = ['kind', 'color', 'color2', 'width', 'bend', 'height', 'y', 'ride', 'speed', 'amount', 'shape', 'look'];
 export const TRAVELS = ['into', 'down', 'up', 'across', 'spiral', 'stairs'];
 
 /**
@@ -71,6 +74,34 @@ export const BUTTONS = ['solid', 'line', 'plain'];
 export const ENTERS = ['rise', 'drop', 'left', 'right', 'far', 'near', 'turn', 'grow'];
 export const EXITS = ['part', 'rise', 'sink', 'shrink', 'none'];
 
+/** What the pointer does. The first of each is what happens without choosing. All of it is off on touch screens, in films, and for visitors who ask for less motion. */
+export const POINTER = {
+  cursor: ['normal', 'ring', 'dot', 'glow', 'none'],           // the pointer itself
+  particles: ['flow', 'part', 'pull', 'swirl', 'none'],         // dots, swarms, dust, drift, grass, the thread
+  words: ['bend', 'lift', 'spread', 'grow', 'glow', 'wave', 'none'], // the letters of the title
+  things: ['float', 'push', 'turn', 'none'],                    // props
+  reveal: ['none', 'light', 'color'],                           // the picture is dark, or grey, except round the pointer
+};
+/** Settings of a theme for each answer to "what should the surfaces be like?" (theme.mjs --textures). Your own picture: looks: { linen: { from: 'paper', image: './linen.jpg' } } */
+export const TEXTURES = {
+  smooth: { swap: { stone: 'plastic', clay: 'plastic', velvet: 'plastic' }, finish: { kind: 'film' }, effects: { grain: 0.4 } },
+  soft: { swap: { plastic: 'clay', candy: 'velvet', steel: 'clay', stone: 'clay' }, light: { lamps: 'softbox', shadow: 9 }, effects: { grain: 0.8 } },
+  rich: { swap: { plastic: 'velvet', candy: 'stone', rubber: 'stone' }, light: { shine: 1.2 }, effects: { grain: 1.2 } },
+  shiny: { swap: { plastic: 'candy', clay: 'candy', stone: 'chrome', rubber: 'glass' }, light: { lamps: 'strips', shine: 1.3 }, effects: { glow: 1.1 } },
+  drawn: { finish: { kind: 'ink' }, swap: { chrome: 'paper', gold: 'paper' } },
+  flat: { finish: { kind: 'poster' }, swap: { chrome: 'plastic', gold: 'plastic', velvet: 'plastic' }, effects: { grain: 0, glow: 0.4 } },
+};
+/** Shapes a new place opens through (`mask` on a beat). Or the path of a picture: its shape is used. */
+export const MASKS = ['circle', 'diamond', 'blinds', 'bars', 'cells', 'ink', 'letters', 'none'];
+export const MASK_KEYS = ['shape', 'text', 'color', 'hold', 'size'];
+/** Shapes a picture can be cut into (`cut` on picture and print). */
+export const CUTS = ['circle', 'arch', 'heart', 'star', 'hexagon', 'drop', 'blob', 'torn', 'ticket'];
+
+/** What a beat is for. A story needs a want or a trouble, then exactly one turn, then what is different. */
+export const JOBS = { hook: 'why anyone stops', want: 'what somebody is trying to do', trouble: 'what gets in the way', worse: 'what that costs', turn: 'the one thing that changes everything', proof: 'how we know it is true', after: 'what is different now', ask: 'what to do next' };
+export const INTENT = { who: 'one person on one day', wants: 'what they are trying to do', blocked: 'what stands in the way', turn: 'what this project does about it, as an action', after: 'what is different, as a moment you could film', feel: 'from which feeling to which feeling', next: 'what the viewer does when it ends' };
+export const FILM = ['size', 'seconds', 'fps', 'voice', 'music', 'captions', 'end', 'bpm', 'mode'];
+
 /** Everything a theme can hold. */
 export const THEME = {
   name: 0, why: 0, about: 0, fits: 0, from: 0, extends: 0, mode: 0, letters: 0, drift: 0, world: 0,
@@ -83,5 +114,6 @@ export const THEME = {
   finish: ['kind', 'size', 'amount', 'exposure', 'contrast', 'saturation', 'warmth', 'vignette', 'duotone', 'fade', 'keep'],
   effects: ['fluid', 'glow', 'grain', 'glass', 'focus', 'dots', 'words', 'gravity'],
   camera: ['travel', 'cycle', 'shots', 'moves', 'move', 'holds', 'hold', 'weight', 'pace', 'linger', 'distance', 'lens', 'roll', 'kick', 'follow'],
-  worlds: 0, looks: 0, swap: 0, lettering: 0, thread: 0,
+  pointer: [...Object.keys(POINTER), 'strength', 'size'], mask: 0,
+  worlds: 0, looks: 0, swap: 0, lettering: 0, thread: 0, path: PATH_KEYS,
 };

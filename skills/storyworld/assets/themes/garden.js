@@ -15,6 +15,7 @@ export default {
   swap: { plastic: 'felt', steel: 'clay', chrome: 'candy', gold: 'clay', stone: 'clay' },
   looks: { felt: { from: 'velvet', roughness: 0.98, surface: [70, 0.2, 0.45, 0] } },
   thread: { width: 1.5 },
+  path: { kind: 'stream', width: 1.2, speed: 0.7 },
   camera: { travel: 'into', cycle: ['front', 'high', 'left', 'close', 'over'], move: 'crane', hold: 'breathe', weight: 3.6 },
   worlds: {
     before: { smoke: 0.8, sun: 0.3, ground: { kind: 'hills', color: '#9ccf85', color2: '#5f9d63' }, scenery: { kind: 'reed', layout: 'field', count: 60, color: '#6c9a55', lean: 0.25 } },

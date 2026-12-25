@@ -1,8 +1,8 @@
 # Storyworld
 
-**Say "make a 3D story site for this project". Get a world you can scroll through.**
+**Say "make a 3D story site for this project", or "make a launch video". It asks whether to take care of everything or let you choose. Then you get a story, not a list of features.**
 
-Storyworld is a skill for AI coding tools. It reads your project, finds the story behind it, and builds a cinematic website that tells it: one continuous 3D world with a moving camera, clouds, light, real textures, a thread that runs from the first line to the last button, objects without gravity, air that moves like a liquid under the pointer, and words that bend.
+Storyworld is a skill for AI coding tools. It reads your project, finds the story behind it, and tells it as a website you scroll through, as a video with music and a voice, or as both: one continuous 3D world with a moving camera, clouds, light, real textures, a thread that runs from the first line to the last button, objects without gravity, air that moves like a liquid under the pointer, and words that bend.
 
 ![Six moments from the example site](docs/preview.jpg)
 
@@ -28,16 +28,35 @@ cp -r storyworld/skills/storyworld ~/.agents/skills/      # Codex, Gemini CLI, C
 
 **Any other model:** give it the folder and say "Read `skills/storyworld/SKILL.md` and follow it."
 
-You need Node 20.19 or newer. For the picture check: Chrome, and once `npm i --prefix ~/.cache/storyworld puppeteer-core`.
+You need Node 20.19 or newer. For the picture check and for videos: Chrome, and once `npm i --prefix ~/.cache/storyworld puppeteer-core`. For videos also `ffmpeg`.
 
 ## Use
 
-One sentence is enough. It reads the rest from your project:
+One sentence starts it:
 
 > make it 3D
 
+It reads your project, and before it builds anything it asks:
 
-Or say more. Every word you say about look, camera or place is kept:
+> **Before I build anything: shall I take care of everything, or would you like to choose some of it?**
+> Say "you decide" and I start. Or answer any of these; whatever you skip, I decide.
+>
+> 1. **Story:** three suggestions from your project, or your own
+> 2. **Must be in it, or must not**
+> 3. **Style:** three that fit, or describe one
+> 4. **Colours**
+> 5. **Textures:** smooth, soft, rich, shiny, hand-drawn, flat, or photos of your own material
+> 6. **Where it happens**
+> 7. **Camera:** calm, lively, dramatic, with or without a path it travels along
+> 8. **Words and masks**
+> 9. **Mouse:** cursor, particles, letters, things
+>
+> For a video also the format, the music, and whether you want a voiceover.
+
+No folder is made without an answer: the script that makes it asks for your words.
+
+
+Or say more at once. Every word you say about look, camera or place is kept:
 
 > Add a 3D story to our Next.js site at `/story`. Calm, light colours.
 
@@ -47,7 +66,42 @@ Or say more. Every word you say about look, camera or place is kept:
 
 > Like a film noir, with a camera that creeps.
 
+> Make a 25 second launch video for Reels. Calm voice, English.
+
 It will not touch your existing home page unless you ask it to.
+
+## A reason behind every screen
+
+A feature list says "Scan receipts. Split bills." A story says who was stuck. Every story here starts with an `intent` (who, what is in the way, what turns, what is different after), and every moment has a job, a reason, and a **but** or a **so** that ties it to the one before:
+
+```
+hook          You lent it in March.      (I have done this, and I know the book I never got back)
+trouble  but  Now it is August.          (nobody took it on purpose, and still it is gone)
+worse    so   You stop lending.          (the loss is not the book, it is the giving)
+turn     but  One tap at the door.       (it costs nothing to remember while the book leaves my hand)
+proof    so   Ines has it.               (I never have to ask that awkward question again)
+after    so   It came back read.         (a book that has been somewhere is worth more)
+```
+
+The scripts check it. Three phones in a row, a missing turn or titles like "Track. Scan. Manage." are sent back before anything is drawn. Under every picture in the contact sheet stands what it should tell people, so the model can see whether it does.
+
+Screens act, too: a finger taps, the screen changes, one row stays bright, the camera comes closer to a number. Seven shapes to start from: `node skills/storyworld/scripts/shapes.mjs`.
+
+## Videos
+
+The same story file becomes a film, drawn frame by frame, so nothing stutters:
+
+```bash
+node film.mjs ~/my-story                 # stills of every moment, in seconds
+node film.mjs ~/my-story --draft         # a small quick video with sound
+node film.mjs ~/my-story --render        # 9:16, 4:5 or 16:9, 30 pictures a second
+```
+
+- **Voiceover, if you want one.** It is in the first question: none, a generated voice, or your own recording. It writes the script with the times and cuts one long recording into its lines. Storyworld has no voice of its own: your AI tool needs one, or you record it.
+- **Music, with or without the voice.** Your track, one your tool makes from the cue sheet, or a simple piece the script composes from the story: thin in the trouble, open on the turn. The cuts sit on its beat, and it gets quieter while somebody speaks.
+- **Captions** in the picture and as `.srt`, a cover picture, credits, and the loudness the platforms expect.
+
+All of it: [`references/film.md`](skills/storyworld/references/film.md).
 
 ## Every site gets its own theme
 
@@ -78,7 +132,7 @@ You can ask ("use noir, but with our green"), or do it by hand. Every site has t
 cd skills/storyworld/scripts
 node theme.mjs                                   # see the themes
 node theme.mjs --for "calm app for sleep"        # which ones fit
-node new.mjs ~/my-site --theme noir              # a new site
+node new.mjs ~/my-site --theme noir --asked "noir, please"   # a new site; --asked is what the person answered
 node theme.mjs ~/my-site --from tide --force     # another look for the same story (replaces theme.js)
 
 # mix parts of several, with your own colours and font
@@ -108,7 +162,16 @@ camera: {
 },
 ```
 
-It always starts and ends exactly on its shots and always looks at the subject, so a wild move cannot lose the story.
+It always starts and ends exactly on its shots, so a wild move cannot lose the story.
+
+**A path to travel along**, in `story.js`. Between two moments the camera comes down to it and follows it to the next one:
+
+```js
+path: 'lines',                                                     // light, or 'ribbon' (silk), 'stream' (dots)
+path: { kind: 'steps', shape: 'coin', look: 'gold' },              // or steps made of something from your story
+```
+
+![The four paths: lines, ribbon, stream, steps](docs/path.jpg)
 
 **World building:**
 
@@ -127,13 +190,45 @@ Then use them in any beat of `story.js`: `world: 'alley', shot: 'door', move: 'l
 
 **All options:** [`references/themes.md`](skills/storyworld/references/themes.md). **Made a good one?** A theme is a single file. Pull requests with new themes are welcome, the same page says what they need.
 
+### Mouse, masks, letters, textures
+
+[`examples/play`](examples/play) shows all of it in one small story about a cinema's last night.
+
+![Eight moments from the cinema story](docs/play.jpg)
+
+```js
+// theme.js: what the mouse does, on computers
+pointer: { cursor: 'ring', particles: 'part', words: 'lift', things: 'push', reveal: 'none' },
+// your own material, from a photo
+looks: { seat: { from: 'velvet', image: './velvet.jpg', repeat: 1.4 } },
+
+// story.js: on a beat
+mask: { shape: 'letters', text: 'OPEN', color: '#c2314a' },    // the next place opens through big letters
+fill: './crowd.jpg',                                           // a photo inside the title
+props: [{ kind: 'print', image: 'film.jpg', cut: 'torn' }],    // a picture, cut into a shape
+```
+
+| | |
+|---|---|
+| **Cursor** | normal, ring, dot, glow, none; it can say a word over a thing |
+| **Particles** | flow along, step aside, gather, swirl |
+| **Letters** | bend, lift, spread, grow, glow, wave |
+| **Things** | float away and come back, get pushed, turn to look |
+| **Reveal** | a dark or grey picture that the mouse lights up |
+| **Masks** | circle, diamond, blinds, bars, cells, ink, letters, your logo; in videos too |
+| **Cuts** | circle, arch, heart, star, hexagon, drop, blob, torn, ticket, letters |
+| **Textures** | six ready sets, or your photo on any object |
+
+From the command line: `--textures soft --cursor ring --particles part --letters-hover lift --mask ink`.
+
 ## What happens
 
 1. **It reads.** A script gathers what the project says about itself: README, page copy, messages, colours, fonts, pictures.
-2. **It writes a brief.** Who this is for, what hurt before, what turned, what is true after. Every fact names the file it came from.
-3. **It makes a theme for this project only**, `theme.js`: look, camera and world, with a reason.
-4. **It writes the story**, `story.js`: 5 to 8 moments, each with a place, objects and a few words.
-5. **It checks.** One script catches wrong names. Another opens the page in Chrome on desktop and phone sizes and makes contact sheets, so the model can look at its own work and improve it.
+2. **It finds the story.** Who this is for, what is in the way, what turns, what is different after. Every fact names the file it came from.
+3. **It asks**, and waits: take care of everything, or choose?
+4. **It makes a theme for this project only**, `theme.js`: look, camera and world, with a reason.
+5. **It writes the story**, `story.js`: 5 to 8 moments, each with a reason, a place, objects and a few words.
+6. **It checks.** One script catches wrong names. Another opens the page in Chrome on desktop and phone sizes and makes contact sheets, so the model can look at its own work and improve it.
 
 ## Does it work with any model?
 
@@ -145,8 +240,9 @@ The motion, light and textures live in the engine, not in the model. It is desig
 - **Camera:** 13 shots, 11 moves, 6 ways to rest, 6 ways through the world, and your own
 - **Worlds:** 14 places, 11 grounds, 9 kinds of scenery, 6 picture finishes, each blended into the next
 - **Objects:** laptops and phones with live screens, terminals, charts, receipts, paper, swarms, dots that form words, a rope, a globe, houses and trees, your logo as a solid object, your own GLB models
-- **Materials** with real grain: clay, velvet, brushed metal, glass, ice, paper, gold…
-- **Pointer:** a small fluid simulation that pushes the air, the dots and the words; objects drift away and come back
+- **Materials** with real grain: clay, velvet, brushed metal, glass, ice, paper, gold… or a photo of yours
+- **Mouse:** a small fluid simulation in the air, five cursors, and what particles, letters and things do when it comes near
+- **Masks:** eight ways for a new place to open, filled letters, pictures cut into shapes
 - **Words:** real HTML, readable by search engines and screen readers, in the page before any script runs
 - **Hard to break:** a wrong name or a broken scene of your own is left out and reported by name; the rest of the page goes on
 - **Care:** light and dark, phones, reduced motion, a readable page without WebGL, lower quality on slow machines
@@ -158,7 +254,9 @@ The motion, light and textures live in the engine, not in the model. It is desig
 node skills/storyworld/scripts/serve.mjs .
 ```
 
-Then open <http://localhost:4321/examples/self/>.
+Then open <http://localhost:4321/examples/self/>, or `/examples/play/` for the mouse and the masks.
+
+Changed something in Storyworld itself? `node tests/run.mjs` checks it.
 
 ## Good to know
 

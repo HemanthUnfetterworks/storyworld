@@ -23,12 +23,17 @@ float fbm(vec2 p){ float a = .5, s = 0.; for (int i = 0; i < 5; i++) { s += a * 
  *   world += flowWorld(clip) * .2;
  */
 export const FLOW = /* glsl */ `
-uniform sampler2D uFlow; uniform float uStir;
+uniform sampler2D uFlow; uniform float uStir, uReach; uniform vec4 uHand; // where the pointer is (x in screen heights), how much of it, and what it does: 0 only stirs, 1 parts, 2 pulls, 3 swirls, -1 nothing
 vec2 flowAt(vec4 clip){
   if (clip.w < .05) return vec2(0.);
   vec2 u = clip.xy / clip.w * .5 + .5;
   vec2 e = smoothstep(vec2(-.02), vec2(.03), u) * smoothstep(vec2(-.02), vec2(.03), 1. - u);
-  return texture2D(uFlow, u).xy * e.x * e.y * uStir;
+  vec2 f = uHand.w < 0. ? vec2(0.) : texture2D(uFlow, u).xy * e.x * e.y * uStir;
+  if (uHand.w > .5 && uHand.z > .001) {
+    vec2 d = vec2(u.x * projectionMatrix[1][1] / projectionMatrix[0][0], u.y) - uHand.xy; float l = max(length(d), 1e-4), g = exp(-l * l * 22. / (uReach * uReach)) * uHand.z;
+    f += uHand.w < 1.5 ? d / l * g * .85 : uHand.w < 2.5 ? -d * g * 9. : vec2(-d.y, d.x) / l * g * .9 * smoothstep(0., .05, l);
+  }
+  return f;
 }
 vec3 flowWorld(vec4 clip){
   vec2 f = flowAt(clip);
@@ -183,6 +188,7 @@ uniform vec4 uGrade; // exposure, contrast, saturation, warmth
 uniform vec3 uDuoA, uDuoB, uKeepC; uniform float uKeep;
 uniform vec2 uPx;
 uniform float uTextA;
+uniform sampler2D uMaskMap; uniform vec4 uMask, uMaskAt, uMaskPin; uniform vec3 uMaskC; uniform vec4 uTorch; uniform float uTorchHow;
 uniform vec3 uWInk, uWDim, uBg, uTint;
 uniform vec4 uWBox, uText, uShade; // uText: the box of the words (centre, half size). uShade: how dark the ground behind the words is, at the left, right, top and bottom
 ${NOISE}
@@ -197,6 +203,23 @@ float edgeAt(vec2 u, float w){ vec2 e = uPx * w; float m = texture2D(uDepth, u).
   return smoothstep(.0004, .0022, d) * (1. - smoothstep(16., 30., zAt(u))); }
 /* one ink as round dots in a turned grid; v is how much of it there is */
 float dotsOf(float v, float a, float size){ vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * gl_FragCoord.xy / size; float d = length(fract(q) - .5), r = sqrt(clamp(v, 0., 1.)) * .74, e = .9 / size; return smoothstep(r + e, r - e, d); }
+/* how much of the picture a mask leaves open here. uMask: shape, how far it is closed, zoom, window 0..1. uMaskAt: centre, half size in screen heights. uMaskPin: the point of the letters we fly through, their width by height */
+float openAt(vec2 u){
+  float k = uMask.y; if (k <= 0.) return 1.;
+  vec2 p = (u - uMaskAt.xy) * vec2(uAspect, 1.); float e = uPx.y * 1.5, far = length(vec2(uAspect, 1.)) * .56 + length((uMaskAt.xy - .5) * vec2(uAspect, 1.));
+  if (uMask.x < 1.5) { float r = (1. - k) * far; return smoothstep(r + e, r - e, length(p)) * step(k, .999); }
+  if (uMask.x < 2.5) { float r = (1. - k) * far * 1.42; return smoothstep(r + e, r - e, abs(p.x) + abs(p.y)) * step(k, .999); }
+  if (uMask.x < 3.5) { float f = fract(u.y * 9.), w = uPx.y * 9.; return smoothstep(k - w, k + w, f) * step(k, .999); }
+  if (uMask.x < 4.5) { float n = max(4., floor(uAspect * 5.)), c = floor(u.x * n), q = clamp(k * 1.7 - h21(vec2(c, 3.)) * .7, 0., 1.); return smoothstep(q - e, q + e, mod(c, 2.) < 1. ? u.y : 1. - u.y) * step(k, .999); }
+  if (uMask.x < 5.5) { vec2 g = u * vec2(uAspect, 1.) * 11., c = floor(g), f = abs(fract(g) - .5); float q = clamp(k * 2. - (c.x / uAspect + c.y) / 22., 0., 1.), w = e * 11.; return q <= 0. ? 1. : smoothstep(q - w, q + w, f.x + f.y) * step(k, .999); }
+  if (uMask.x < 6.5) { float n = vn(p * 3.1 + 4.) * .55 + vn(p * 8.3) * .3 + vn(p * 23.) * .15, q = mix(.16, .84, k); return k > .999 ? 0. : smoothstep(q - .012, q + .012, n * .8 + .1); }
+  /* letters, or the shape of a picture */
+  vec2 at = p / (uMaskAt.zw * 2.) + .5; vec2 t = uMaskPin.xy + (at - uMaskPin.xy) / max(uMask.z, 1e-3);
+  vec2 dx = dFdx(t), dy = dFdy(t); float w = clamp((abs(dx.x) + abs(dy.x)) * float(textureSize(uMaskMap, 0).x) * .6, .02, .5);
+  vec2 inside = step(0., t) * step(t, vec2(1.)); vec2 q = .7 / vec2(textureSize(uMaskMap, 0)); // four looks close together: a smooth edge however far it is enlarged
+  float a = (texture2D(uMaskMap, t + q).r + texture2D(uMaskMap, t - q).r + texture2D(uMaskMap, t + vec2(q.x, -q.y)).r + texture2D(uMaskMap, t + vec2(-q.x, q.y)).r) * .25 * inside.x * inside.y;
+  return max(smoothstep(.5 - w, .5 + w, a) * uMask.w, smoothstep(k - e, k + e, u.y) * step(k, .999));
+}
 float side(float x){ return x < .28 ? mix(.62, .38, x / .28) : .38 * (1. - clamp((x - .28) / .26, 0., 1.)); }
 float ends(float y){ return .70 * (1. - clamp((y - .20) / .32, 0., 1.)); }
 void main(){
@@ -301,10 +324,15 @@ void main(){
     vec3 hue = c / max(max(c.r, max(c.g, c.b)), .06);
     c = uLight > .5 ? mix(mix(uWInk, c, .35), uBg, step(t, y * 1.05)) : mix(uBg, mix(hue, vec3(1.), .15), step(t, y * 1.15));
   }
+  if (uTorch.w > 0.) { // only what the pointer shines on
+    float d = length((vUv - uTorch.xy) * vec2(uAspect, 1.)), on = smoothstep(uTorch.z, uTorch.z * .35, d), y = dot(c, vec3(.299, .587, .114));
+    vec3 off = uTorchHow < 1.5 ? mix(uBg, c, uLight > .5 ? .22 : .14) : vec3(y) * .92; c = mix(c, off, (1. - on) * uTorch.w);
+  }
+  float seen = openAt(vUv); c = mix(uMaskC, c, seen);
   float gr = h21(vUv * vec2(1931., 1097.) + fract(uT) * 61.) - .5; c += gr * uGrain * (uLight > .5 ? .7 : 1.);
 
   // a soft ground behind the words, then the words themselves: carried by the same liquid, split into colours
-  float sh = max(max(side(vUv.x) * uShade.x, side(1. - vUv.x) * uShade.y), max(ends(1. - vUv.y) * uShade.z, ends(vUv.y) * uShade.w));
+  float sh = max(max(side(vUv.x) * uShade.x, side(1. - vUv.x) * uShade.y), max(ends(1. - vUv.y) * uShade.z, ends(vUv.y) * uShade.w)) * mix(uTextA * uMaskPin.w, 1., seen); // on a plate only when the words need it
   c = mix(c, uBg, sh);
   // whatever is behind the words, hold its light at a level the ink can be read on. The colour stays.
   vec2 far = max(abs(vUv - uText.xy) - uText.zw, 0.) / mix(vec2(.34, .46), vec2(.30, .15), max(uShade.z, uShade.w)) / (uLight > .5 ? .5 : 1.);

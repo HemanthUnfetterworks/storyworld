@@ -7,7 +7,7 @@
 ```
 node scripts/theme.mjs                                  # see them
 node scripts/theme.mjs --for "words about the project"  # a hint, not a decision
-node scripts/new.mjs <folder> --theme noir              # a new site
+node scripts/new.mjs <folder> --theme noir --asked "…"  # a new site, after they answered
 node scripts/theme.mjs <folder> --from noir --force     # a new look for an old story
 ```
 
@@ -29,6 +29,7 @@ node scripts/theme.mjs <folder> --from noir --force     # a new look for an old 
 1. **Start** from the theme whose *camera and light* fit the feeling. Colours are easy to change, movement is what people remember.
 2. **Mix**, if parts of two fit better: `--from press --camera noir --world garden --letters tide --light arcade --colours summit`.
 3. **Colours and fonts** from the project: `--accent "#0a7a55" --palette "#…,#…,#…" --font "Inter, sans-serif"`, or in the file. Ground and ink too (`palette.dark`, `palette.light`).
+   Surfaces and mouse in one word each: `--textures soft` (`smooth`, `rich`, `shiny`, `drawn`, `flat`), `--cursor ring`, `--particles part`, `--letters-hover lift`, `--things push`, `--reveal light`, `--mask ink`, or `--pointer calm` for almost nothing.
 4. **One place only this story has.** Add it under `worlds`, and use it in the beat that matters most.
 5. **One move only this story has.** Add it under `camera.moves`, and use it at the turn.
 6. **`name` and `why`.** If the reason would also fit the neighbour's project, go back to 1.
@@ -51,7 +52,7 @@ export default {
 };
 ```
 
-A story takes it with `import theme from './theme.js'` and `theme,`. In the story, `palette`, `fonts`, `letters`, `effects`, `drift`, `thread`, `camera`, `worlds` and `mode` change parts of it for that story. A beat changes its own part: `shot`, `move`, `hold`, `letters`, `world`, `ground`, `scenery`.
+A story takes it with `import theme from './theme.js'` and `theme,`. In the story, `palette`, `fonts`, `letters`, `effects`, `drift`, `thread`, `path`, `camera`, `worlds` and `mode` change parts of it for that story. A beat changes its own part: `shot`, `move`, `hold`, `letters`, `world`, `ground`, `scenery`.
 
 `extends: other` starts from another theme object (or a list of them) and changes what you write. Groups are merged; a single world, shot or look is replaced whole.
 
@@ -70,8 +71,10 @@ A story takes it with `import theme from './theme.js'` and `theme,`. In the stor
 | `light` | `lamps`: `'studio'`, `'softbox'`, `'strips'`, `'dusk'`, `'bare'`. `power`, `rim`, `fill`, `shine` (1 = normal), `shadow` (soft edge), `from: [x, y, z]` |
 | `finish` | how the picture is developed. `kind`: `'film'`, `'print'` (ink dots), `'poster'` (few flat colours, outlines), `'ink'` (drawn, hatched), `'dither'` (pixels), `'scan'` (screen lines). `size` of its pattern, `amount`, `exposure`, `contrast`, `saturation`, `warmth` (-1 to 1), `vignette`, `fade`, `keep: 'accent'` or a hex (with low `saturation`: only this colour stays), `duotone: ['#dark', '#light', 1]` |
 | `effects` | `fluid`, `glow`, `grain`, `glass`, `focus`, `dots`, `words`, `gravity` |
-| `looks` | your own materials: `{ felt: { from: 'velvet', roughness: 0.98, color: '#…', surface: [grain, uneven, dents, brushed] } }`. Other keys go to `MeshPhysicalMaterial`. |
+| `looks` | your own materials: `{ felt: { from: 'velvet', roughness: 0.98, color: '#…', surface: [grain, uneven, dents, brushed] } }`. Other keys go to `MeshPhysicalMaterial`. A photo of a real material: `{ linen: { from: 'paper', image: './linen.jpg', repeat: 1.4, relief: 1 } }`. It is laid on from all sides; the picture should tile, be evenly lit and under 400 KB. Use it with `look: 'linen'` or `swap` |
 | `swap` | change a material everywhere: `{ steel: 'clay' }` |
+| `pointer` | what the mouse does: `{ cursor, particles, words, things, reveal, strength, size }`, see `story-file.md` |
+| `mask` | the shape new places open through, see `story-file.md`. Usually better on one beat |
 
 Small words on props cannot be read with `dither`, and are hard to read with `ink`. Put what matters in the title.
 

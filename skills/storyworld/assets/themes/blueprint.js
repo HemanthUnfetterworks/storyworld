@@ -13,6 +13,7 @@ export default {
   finish: { kind: 'ink', size: 5, vignette: 0.1 },
   effects: { glass: 0, grain: 0.3, glow: 0.15, focus: 0, fluid: 0.4 },
   thread: { width: 0.5 },
+  path: { width: 0.7, speed: 0.6 },
   camera: {
     travel: 'stairs', cycle: ['over', 'high', 'front', 'top'], move: 'swing', hold: 'still', weight: 5.4, lens: 0.72, distance: 1.36, follow: 0.5, kick: 0.2,
     shots: { plan: [0, 7.4, 2.6, 34], section: [0, 0, 11, 24], iso: [5.2, 4.6, 5.2, 34] },

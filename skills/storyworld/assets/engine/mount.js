@@ -13,12 +13,16 @@ export { html };
  *
  * options.base  where relative image paths in the story start from (default: the page)
  * options.wait  true: fetch the 3D only after the visitor's first move or scroll. Default for embedded stories.
+ * options.film  { lower } draws for a film: full quality, no buttons, no clock of its own. scripts/film.mjs sets it.
  */
 export function mount(root, from, options = {}) {
   const story = resolve(from);
   const last = story.beats.length - 1;
   const own = !root.querySelector('.sw-track');
-  if (own) root.innerHTML = html(story);
+  /* the words in the page are written by new.mjs --words. If somebody added a beat since, the story is right, not the page */
+  const old = !own && root.querySelectorAll('.sw-beat').length !== story.beats.length;
+  if (old) console.warn('[storyworld] index.html still has the words of an older story. Run: node new.mjs <folder> --words');
+  if (own || old) root.innerHTML = html(story);
   root.classList.add('sw', 'sw-wait');
   root.classList.toggle('sw-embedded', !!story.embedded);
   const track = root.querySelector('.sw-track');
@@ -26,7 +30,9 @@ export function mount(root, from, options = {}) {
   const beats = [...root.querySelectorAll('.sw-beat')];
   const dots = [...root.querySelectorAll('.sw-rail button')];
   const loader = root.querySelector('.sw-load i');
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const film = options.film ?? window.__storyworldFilm;
+  root.classList.toggle('sw-film', !!film);
+  const calm = !film && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const off = new AbortController();
   const on = (el, type, f, o = {}) => el.addEventListener(type, f, { signal: off.signal, ...o });
   let engine = null;
@@ -120,7 +126,7 @@ export function mount(root, from, options = {}) {
       const { start } = await import('./engine.js');
       if (!live) return null;
       const e = await start({
-        root, stage, track, beats, canvas: root.querySelector('canvas'), tags: root.querySelector('.sw-tags'), story, light: isLight(), base: options.base ?? document.baseURI,
+        root, stage, track, beats, canvas: root.querySelector('canvas'), tags: root.querySelector('.sw-tags'), story, film, light: isLight(), base: options.base ?? document.baseURI,
         onLoad: (p) => { if (loader) loader.style.transform = `scaleY(${p})`; }, onWords: words, alive: () => live,
         /* phones take the graphics away from pages in the background. Once, start again on a new canvas; then give up politely. */
         onDead: (err) => {
@@ -147,6 +153,7 @@ export function mount(root, from, options = {}) {
     ready,
     last,
     mode: story.mode,
+    beats: story.beats.map(({ title, means, job, link }) => ({ title, means, job, link })),
     get engine() { return engine; },
     go: goto,
     dispose() {

@@ -55,41 +55,49 @@ const DEFAULT_COLOR = { gold: '#eaa93a', steel: '#aab2bd', chrome: '#e8edf4', gl
  * The looks of one story: the built-in ones, and what its theme adds or exchanges.
  *   looks: { felt: { from: 'velvet', roughness: 0.95, color: '#c33', surface: [grain size, colour variation, bump, brushed] } }
  *   swap:  { plastic: 'felt' }   everything that would be plastic is felt
+ *   looks: { linen: { from: 'paper', image: './linen.jpg', repeat: 2 } }   a real texture from a picture, laid on from all sides
+ * pictures: the loaded textures, by the name of the look.
  */
-export function lookbook({ looks = {}, swap = {} } = {}) {
+export function lookbook({ looks = {}, swap = {} } = {}, pictures = new Map()) {
   const find = (name, seen = []) => {
     if (seen.includes(name)) { if (LOOKS[name]) return [name, ...LOOKS[name], DEFAULT_COLOR[name]]; throw new Error(`storyworld: the look "${name}" is made from itself.`); }
     const own = looks[name];
     if (!own) { if (!LOOKS[name]) throw new Error(`storyworld: unknown look "${name}". Use one of: ${[...Object.keys(looks), ...Object.keys(LOOKS)].join(', ')}.`); return [name, ...LOOKS[name], DEFAULT_COLOR[name]]; }
-    const { from = 'plastic', color, surface, ...settings } = own;
-    const [root, s, grain, tone] = find(from, [...seen, name]);
-    return [root, { ...s, ...settings }, surface ?? grain, color ?? tone];
+    const { from = 'plastic', color, surface, image, repeat, relief, ...settings } = own;
+    const [root, s, grain, tone, pic] = find(from, [...seen, name]);
+    const map = image && pictures.get(name);
+    return [root, { ...s, ...settings }, surface ?? grain, color ?? (map ? '#ffffff' : tone), map ? { map, repeat: repeat ?? 1, relief: relief ?? 1 } : pic];
   };
   const known = (name) => find(swap[name] ?? name);
   return { look: (name = 'plastic', color, extra = {}) => material(known(name), color, extra), hasColor: (name = 'plastic') => known(name)[3] !== undefined };
 }
 
 /** A material with a real surface: grain, small dents and colour that is never quite even. All worked out in the shader. */
-function material([name, settings, surface, own], color, extra) {
+function material([name, settings, surface, own, pic], color, extra) {
   const c = new T.Color(color ?? own ?? '#ffffff');
   const mat = new T.MeshPhysicalMaterial({ color: c, ...settings, ...extra });
   if (settings.sheen) mat.sheenColor = c.clone().lerp(new T.Color('#fff'), 0.4);
   if (name === 'glow') { mat.emissive = c.clone(); mat.emissiveIntensity = extra.emissiveIntensity ?? settings.emissiveIntensity ?? 1.6; }
   if (name === 'glass') { mat.attenuationColor = c.clone(); mat.attenuationDistance = 2.5; }
-  const u = { uSurf: { value: new T.Vector4(...surface) } };
+  const u = { uSurf: { value: new T.Vector4(...surface) }, ...(pic ? { uPic: { value: pic.map }, uPicR: { value: new T.Vector2(pic.repeat, pic.relief * 0.02) } } : {}) };
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = patch(s.vertexShader, '#include <common>', '#include <common>\nvarying vec3 vSurf;');
-    s.vertexShader = patch(s.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\nvSurf = position;');
+    s.vertexShader = patch(s.vertexShader, '#include <common>', `#include <common>\nvarying vec3 vSurf;${pic ? ' varying vec3 vSurfN;' : ''}`);
+    s.vertexShader = patch(s.vertexShader, '#include <begin_vertex>', `#include <begin_vertex>\nvSurf = position;${pic ? ' vSurfN = normal;' : ''}`);
     s.fragmentShader = patch(s.fragmentShader, '#include <common>', `#include <common>\nvarying vec3 vSurf; uniform vec4 uSurf; ${NOISE}
-      float grainAt(vec3 q){ return mix(vn3(q) * .65 + vn3(q * 2.7) * .35, vn3(q * vec3(.25, 5., 5.)), uSurf.w); }`);
+      float grainAt(vec3 q){ return mix(vn3(q) * .65 + vn3(q * 2.7) * .35, vn3(q * vec3(.25, 5., 5.)), uSurf.w); }${pic ? `
+      varying vec3 vSurfN; uniform sampler2D uPic; uniform vec2 uPicR;
+      vec3 picAt(){ vec3 w = pow(abs(normalize(vSurfN)), vec3(4.)); w /= w.x + w.y + w.z; vec3 q = vSurf * uPicR.x; return texture2D(uPic, q.zy).rgb * w.x + texture2D(uPic, q.xz).rgb * w.y + texture2D(uPic, q.xy).rgb * w.z; }` : ''}`);
     s.fragmentShader = patch(s.fragmentShader, '#include <color_fragment>', /* glsl */ `#include <color_fragment>
-      float gA = grainAt(vSurf * uSurf.x); diffuseColor.rgb *= 1. + (gA - .5) * 2. * uSurf.y;`);
+      float gA = grainAt(vSurf * uSurf.x); diffuseColor.rgb *= 1. + (gA - .5) * 2. * uSurf.y;${pic ? ' vec3 picC = picAt(); diffuseColor.rgb *= picC; float picL = dot(picC, vec3(.3, .59, .11));' : ''}`);
     s.fragmentShader = patch(s.fragmentShader, '#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (gA - .5) * uSurf.y * 1.2, .02, 1.);');
     s.fragmentShader = patch(s.fragmentShader, '#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
-      { float e = .35 / uSurf.x; vec3 q = vSurf * uSurf.x; vec3 dn = vec3(grainAt(q + vec3(.35, 0., 0.)), grainAt(q + vec3(0., .35, 0.)), grainAt(q + vec3(0., 0., .35))) - gA; normal = normalize(normal - dn * uSurf.z); }`);
+      { float e = .35 / uSurf.x; vec3 q = vSurf * uSurf.x; vec3 dn = vec3(grainAt(q + vec3(.35, 0., 0.)), grainAt(q + vec3(0., .35, 0.)), grainAt(q + vec3(0., 0., .35))) - gA; normal = normalize(normal - dn * uSurf.z); }${pic ? `
+      { vec3 X = dFdx(-vViewPosition), Y = dFdy(-vViewPosition), a = cross(Y, normal), b = cross(normal, X); float det = dot(X, a) * (gl_FrontFacing ? 1. : -1.);
+        normal = normalize(abs(det) * normal - sign(det) * (dFdx(picL) * a + dFdy(picL) * b) * uPicR.y); }` : ''}`);
   };
-  mat.customProgramCacheKey = () => 'sw-surface';
+  mat.userData.key = pic ? '-pic' : '';
+  mat.customProgramCacheKey = () => `sw-surface${mat.userData.key}`;
   return mat;
 }
 

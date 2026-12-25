@@ -1,16 +1,16 @@
 # Reading a short request
 
-People write one line. It is enough: the project says the rest. Work out five things, write them in the brief, and build.
+People write one line. Work out five things from it and from the project. They decide what you still ask (`ask.md`): never ask what the line already says.
 
 1. **What about?** The project in this folder. A name or link they gave. Or only the idea in the sentence.
 2. **Where?** A new page, a section, or a change to a story that is there.
 3. **What did they fix?** Every word about look, mood, colour, camera or content is a decision they made. Keep all of them, literally.
-4. **What did they leave open?** Everything else is yours. Decide it from the project, never from habit.
-5. **What does "done" look like to them?** Something to open and scroll. Not a plan, not options.
+4. **What did they leave open?** Offer it in the message. What they skip is yours: decide it from the project, never from habit.
+5. **What does "done" look like to them?** After their answer: something to open and scroll, not another plan.
 
 ## What was said, and what it means
 
-| They say | Build | Decide |
+| They say | Build | Still to decide, by them or by you |
 |---|---|---|
 | "make a 3D site for this", "make it 3D" | a story of 5 to 8 beats on a new page | everything, from the project |
 | "make our landing page 3D", "like Apple" | a new route beside the old page; name the way to switch | what one object the whole page is about |
@@ -20,6 +20,7 @@ People write one line. It is enough: the project says the rest. Work out five th
 | only an idea: "a site for my bakery" | see *Only an idea* | the story; no invented facts |
 | "for launch", "for investors", "for hiring" | same project, another reader: change "who it is for" and the last button | which facts that reader needs |
 | "change the style", "different camera", "other world" | only `theme.js`, the story stays word for word | see `themes.md` |
+| "a video", "an ad", "for Reels / Shorts / TikTok", "a trailer" | `film.mjs`, 9:16, 15 to 35 seconds; for YouTube or a home page 16:9 | `ask.mjs --video`: the voiceover is always theirs to choose, see `film.md` |
 | "make it better", "I don't like it" | look at every sheet first, name the three weakest things, change those | if nothing was named, change the weakest first and the theme second |
 | "too much", "too busy", "makes me dizzy" | one drift, `move: 'glide'`, `hold: 'still'`, lower `effects` | keep the story |
 | a picture or a site they like | its technique: distance, light, pace, how things move | never its models, words, code or look |
@@ -49,6 +50,6 @@ People write one line. It is enough: the project says the rest. Work out five th
 
 ## When to ask
 
-Ask one question, and only if both are true: two readings lead to different products, and the project cannot tell you which. "Which of the two apps in this folder?" is worth asking. "Which colours?" is not.
+Once, before anything is built: one message, `ask.md`. After the answer you decide the rest and build to the end. No second round, no approval of the brief; say in the report what you chose, one line each, so that it is easy to change.
 
-Never ask for approval of the brief on a short request. Say what you decided in the report instead, in one line each, so that it is easy to change.
+Ask again only if work cannot go on: the voice of a video has no answer, or two of their wishes exclude each other.

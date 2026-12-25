@@ -59,3 +59,29 @@ export function wordsAt(k, s, last) {
   const still = (k === 0 && d < 0) || (k === last && d > 0);
   return { a: still ? 1 : 1 - clamp((Math.abs(d) - 0.2) / 0.16), y: -d * 90, d };
 }
+
+/**
+ * What the pointer does to one loose thing: changes its speed `v`. p: where it is, ray: the line under the pointer, both in the same space.
+ * hand.how: flow (carried along), part (pushed aside), pull (drawn in), swirl (sent round), none.
+ */
+export function stirBy(hand, ray, p, v, dt, reach, k) {
+  if (!hand.on || hand.how === 'none') return 0;
+  const R = reach * (hand.reach ?? 1);
+  const d2 = ray.distanceSqToPoint(p);
+  if (d2 > R * R) return 0;
+  const h = 1 - Math.sqrt(d2) / R;
+  const q = h * dt * k * (hand.force ?? 1);
+  v.x += hand.vx * q;
+  v.y += hand.vy * q;
+  if (hand.how && hand.how !== 'flow') {
+    const o = ray.origin; const e = ray.direction;
+    const t = (p.x - o.x) * e.x + (p.y - o.y) * e.y + (p.z - o.z) * e.z;
+    const [x, y, z] = [p.x - o.x - e.x * t, p.y - o.y - e.y * t, p.z - o.z - e.z * t];
+    const l = Math.max(Math.sqrt(d2), 0.05);
+    const s = (q * 3.2) / l;
+    if (hand.how === 'part') { v.x += x * s; v.y += y * s; v.z += z * s; }
+    else if (hand.how === 'pull') { v.x -= x * s; v.y -= y * s; v.z -= z * s; }
+    else if (hand.how === 'swirl') { v.x += (e.y * z - e.z * y) * s; v.y += (e.z * x - e.x * z) * s; v.z += (e.x * y - e.y * x) * s; }
+  }
+  return h;
+}

@@ -2,10 +2,10 @@
  * One complete story out of three layers: what the engine does by itself < the theme < the story. A beat can still change its own part.
  * No three.js here: the page, the scripts and the scene all use the same answer. Calling it twice changes nothing.
  */
-import { CYCLE, HOLDS, MOVES, SHOTS, WORLD_KEYS, WORLDS } from './names.js';
+import { CYCLE, HOLDS, MASKS, PATHS, POINTER, MOVES, SHOTS, WORLD_KEYS, WORLDS } from './names.js';
 
 const plain = (o) => o && typeof o === 'object' && !Array.isArray(o);
-const DEEP = new Set(['palette', 'air', 'fonts', 'type', 'ui', 'light', 'finish', 'effects', 'camera', 'thread', 'dark', 'shots', 'moves', 'holds', 'worlds', 'looks', 'swap', 'lettering']);
+const DEEP = new Set(['palette', 'air', 'fonts', 'type', 'ui', 'light', 'finish', 'effects', 'camera', 'thread', 'path', 'dark', 'shots', 'moves', 'holds', 'worlds', 'looks', 'swap', 'lettering', 'pointer']);
 /** b over a. Groups are merged; lists, single worlds, shots and looks are replaced whole. */
 export function over(a = {}, b = {}) {
   const out = { ...a };
@@ -32,6 +32,16 @@ function worldOf(w, all, seen = []) {
   }
   const { from, ...own } = w ?? {};
   return from ? { ...worldOf(from, all, seen), ...own } : own;
+}
+
+/** 'circle', './logo.svg' or { shape, text, color, hold, size }, as one kind of thing. */
+function maskOf(m, title) {
+  if (!m || m === 'none') return null;
+  const q = typeof m === 'string' ? { shape: m } : { shape: m.text ? 'letters' : 'circle', ...m };
+  if (q.shape === 'none') return null;
+  if (!MASKS.includes(q.shape)) { if (!/[./]/.test(q.shape)) throw new Error(`there is no mask "${q.shape}". Use one of: ${MASKS.join(', ')}, or the path of a picture.`); q.image = q.shape; q.shape = 'image'; }
+  if (q.shape === 'letters') q.text ??= title;
+  return q;
 }
 
 const done = new WeakMap();
@@ -63,17 +73,28 @@ export function resolve(story) {
     air = b.world ?? (i && b.stay ? air : place);
     const scene = { ...placeAt(air, `beat ${i}`) };
     for (const k of WORLD_KEYS) if (k in b) scene[k] = b[k];
+    let mask = null;
+    /* a mask of the theme is for new places only: nothing opens between two beats on one place */
+    try { mask = maskOf(b.mask ?? (i && !b.stay ? story.mask ?? theme.mask : null), b.title); } catch (err) { issues.push(`beat ${i}: ${err.message}`); }
     const [r = 0, u = 0, k = 7.9, lens = 34, roll = 0] = pick(b.shot ?? camera.cycle[i % camera.cycle.length], shots, 'shot', 'front') ?? [];
     return {
-      ...b, scene, letters: b.letters ?? story.letters ?? theme.letters ?? 'rise',
+      ...b, scene, mask, fill: b.fill ?? story.fill, letters: b.letters ?? story.letters ?? theme.letters ?? 'rise',
       camera: [r * camera.distance, u * camera.distance, k * camera.distance, Math.min(110, lens * camera.lens), roll + camera.roll * (i % 2 ? -1 : 1)],
       move: pick(b.move ?? camera.move, moves, 'move', 'glide') ?? {}, hold: pick(b.hold ?? camera.hold, holds, 'hold', 'drift') ?? {},
     };
   });
+  const pointer = { strength: 1, size: 1, ...over(theme.pointer, story.pointer) };
+  for (const [k, all] of Object.entries(POINTER)) { if (pointer[k] !== undefined && !all.includes(pointer[k])) { issues.push(`pointer: there is no ${k} "${pointer[k]}". Use one of: ${all.join(', ')}.`); delete pointer[k]; } pointer[k] ??= all[0]; }
+  /* the way the camera travels: 'lines', true, or { kind, … }. Like the thread, the story switches it on and a theme only says how it looks */
+  let path = null;
+  if (story.path) {
+    path = { kind: PATHS[0], ...theme.path, ...(typeof story.path === 'string' ? { kind: story.path } : plain(story.path) ? story.path : {}) };
+    if (!PATHS.includes(path.kind)) { issues.push(`there is no path "${path.kind}". Use one of: ${PATHS.join(', ')}.`); path.kind = PATHS[0]; }
+  }
   const out = {
     ...story, resolved: true, issues, beats, mode, camera, worlds, theme: { ...theme, light: theme.light ?? {}, finish: theme.finish ?? {}, type: theme.type ?? {}, ui: theme.ui ?? {}, looks: theme.looks ?? {}, swap: theme.swap ?? {}, lettering: theme.lettering ?? {} },
-    palette: over(theme.palette, story.palette), fonts: over(theme.fonts, story.fonts), effects: over(theme.effects, story.effects), drift: story.drift ?? theme.drift,
-    thread: story.thread ? { ...theme.thread, ...story.thread } : story.thread,
+    palette: over(theme.palette, story.palette), fonts: over(theme.fonts, story.fonts), effects: over(theme.effects, story.effects), pointer, drift: story.drift ?? theme.drift,
+    thread: story.thread ? { ...theme.thread, ...story.thread } : story.thread, path,
   };
   done.set(story, out);
   return out;

@@ -1,16 +1,21 @@
 #!/usr/bin/env node
 /**
- * Set up a story.
- *   node new.mjs <folder>             a page that runs from any static server; three.js is copied in, nothing loads from a CDN
+ * Set up a story, after the person has been asked (ask.mjs).
+ *   node new.mjs <folder> --asked "you decide"   what they answered, in their words. It goes into brief.md. A page that runs from any static server; three.js is copied in, nothing loads from a CDN
+ *   … --asked nobody                  only when this runs by itself and nobody can answer
+ *   … --shape person                  the bones of the story: which beat is the trouble, which is the turn, and one thing that changes.
+ *                                     person, journey, order, knot, locked, spread, closer. node shapes.mjs explains them. Without it: person
  *   … --theme noir                    start from this theme (node theme.mjs lists them). Parts can be mixed: --camera press --world garden --accent "#ff5500"
  *   node new.mjs <folder> --bundler   only the engine and an example story, for Next, Vite, Astro… (npm install three yourself)
  *   node new.mjs <folder> --engine    replace the engine in an existing site with this one
  *   node new.mjs <folder> --words     write the words of story.js into index.html again, after you changed them
  */
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, posix, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fromFlags } from './theme.mjs';
+import { install } from './engine.mjs';
+import { SHAPES, shape } from './shapes.mjs';
 
 const THREE = '0.188.0';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -40,51 +45,49 @@ async function words() {
   console.log('Wrote the words into index.html');
 }
 
-/** Copy three.js and the few add-ons the engine uses, following their imports. */
-async function vendor() {
-  const base = `https://cdn.jsdelivr.net/npm/three@${THREE}/`;
-  const todo = ['build/three.module.min.js', 'examples/jsm/geometries/RoundedBoxGeometry.js', 'examples/jsm/loaders/GLTFLoader.js', 'examples/jsm/libs/meshopt_decoder.module.js', 'LICENSE'];
-  const done = new Set();
-  while (todo.length) {
-    const f = todo.shift();
-    if (done.has(f)) continue;
-    done.add(f);
-    /* the small version from the net; without a connection, the one in this project's node_modules */
-    let t = null;
-    try { const r = await fetch(base + f.replace(/(?<!\.min|\.module)\.js$/, '.min.js'), { signal: AbortSignal.timeout(30_000) }); if (r.ok) t = await r.text(); } catch { /* no net */ }
-    const own = join(process.cwd(), 'node_modules/three');
-    const near = join(own, f.replace('.module.min.js', '.module.js'));
-    if (t === null && existsSync(near) && JSON.parse(readFileSync(join(own, 'package.json'))).version === THREE) t = readFileSync(near, 'utf8');
-    if (t === null) throw new Error(`Could not get ${base + f}. Check the connection, or run this from a folder where three@${THREE} is installed.`);
-    const to = join(dir, 'vendor/three', f);
-    mkdirSync(dirname(to), { recursive: true });
-    writeFileSync(to, t);
-    for (const m of t.matchAll(/(?:from|import)\s*["'](\.{1,2}\/[^"']+)["']/g)) todo.push(posix.normalize(posix.join(posix.dirname(f), m[1])));
-  }
-  console.log(`Copied three.js ${THREE} (${done.size} files)`);
-}
+/** three.js and the few add-ons the engine uses come with the skill, so this works without a connection. */
+const vendor = () => cpSync(join(assets, 'three'), join(dir, 'vendor/three'), { recursive: true, force: true });
 
 if (flag('engine')) {
   if (!existsSync(join(dir, 'storyworld'))) { console.error(`No storyworld/ in ${dir}`); process.exit(1); }
-  cpSync(join(assets, 'engine'), join(dir, 'storyworld'), { recursive: true, force: true });
+  install(dir);
   console.log('Updated the engine. Your story.js was not touched.');
 } else if (flag('words')) await words();
 else {
   let theme;
-  try { theme = await fromFlags(opt, 'cinema'); } catch (err) { console.error(err.message); process.exit(1); }
+  let bones;
+  try { bones = shape(opt('shape') ?? 'person'); theme = await fromFlags(opt, 'cinema'); } catch (err) { console.error(err.message); process.exit(1); }
+  const asked = opt('asked')?.trim();
+  if (!asked || asked.startsWith('--')) {
+    console.error(`
+STOP. Nobody has been asked yet, so there is nothing to build.
+  1. node "${join(here, 'ask.mjs')}" <project>        add --video for a video. It prints the question.
+  2. Send it to the person, end your turn, and wait.
+  3. Run this again with their answer:  --asked "their words"
+They already said "you decide", "surprise me" or everything you need? Then those words are the answer.
+Only when this runs by itself, with nobody there who could answer:  --asked nobody`);
+    process.exit(1);
+  }
   mkdirSync(dir, { recursive: true });
   for (const f of ['index.html', 'story.js', 'theme.js']) if (existsSync(join(dir, f))) { console.error(`${join(dir, f)} is already there. Choose another folder, or use --words to update the page.`); process.exit(1); }
-  cpSync(join(assets, 'engine'), join(dir, 'storyworld'), { recursive: true });
-  cpSync(join(assets, 'template/story.js'), join(dir, 'story.js'));
+  install(dir);
+  writeFileSync(join(dir, 'story.js'), bones);
   writeFileSync(join(dir, 'theme.js'), theme);
-  cpSync(join(assets, 'template/brief.md'), join(dir, 'brief.md'));
+  const none = /^nobody$/i.test(asked);
+  writeFileSync(join(dir, 'brief.md'), readFileSync(join(assets, 'template/brief.md'), 'utf8').replace('{{asked}}', () => (none ? 'nobody was there to ask. Everything was decided from the project; the report must say so' : asked.replace(/\s*\n\s*/g, ' / '))));
   if (flag('bundler')) {
     cpSync(join(assets, 'react/StoryWorld.jsx'), join(dir, 'StoryWorld.jsx'));
     console.log(`Now: npm install three@${THREE}\nReact and Next: <StoryWorld story={story} /> from StoryWorld.jsx. Others: see references/stacks.md`);
   } else {
     cpSync(join(assets, 'template/index.html'), join(dir, 'index.html'));
-    await vendor();
+    vendor();
     await words();
-    console.log(`Now: fill in brief.md, then story.js and theme.js, then: node "${join(here, 'go.mjs')}" "${dir}"`);
+    console.log(`
+Next, in this order:
+  1. ${join(dir, 'brief.md')}: what was asked, the facts${none ? '' : ', and what you decided where they left it open'}
+  2. ${join(dir, 'story.js')}: replace every TODO. Start with intent. The shape is "${opt('shape') ?? 'person'}"${opt('shape') ? '' : ` (others: ${Object.keys(SHAPES).filter((q) => q !== 'person').join(', ')})`}
+  3. ${join(dir, 'theme.js')}: its name and why
+  4. a site:  node "${join(here, 'go.mjs')}" "${dir}"
+     a video: node "${join(here, 'film.mjs')}" "${dir}"`);
   }
 }

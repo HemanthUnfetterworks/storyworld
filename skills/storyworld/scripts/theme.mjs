@@ -6,11 +6,16 @@
  *   node theme.mjs <folder> --from noir              write <folder>/theme.js, ready to be made your own
  *   … --camera press --world garden --letters tide --light arcade --colours summit      take one part from another theme
  *   … --accent "#ff5500" --palette "#111111,#ff5500,#ffd0a0" --font "Inter, sans-serif" --body "Inter, sans-serif" --mode light
+ *   … --textures smooth|soft|rich|shiny|drawn|flat          what surfaces are like
+ *   … --cursor ring --particles pull --letters-hover lift --things push --reveal light      what the pointer does; --pointer calm turns all of it off
+ *   … --mask ink                                             how a new place opens: circle diamond blinds bars cells ink letters
  *   … --name "Night post" --why "Couriers work at night"      or write both in the file yourself
  */
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { MASKS, POINTER, TEXTURES } from '../assets/engine/names.js';
+import { over } from '../assets/engine/resolve.js';
 
 const home = join(dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'themes');
 /** What belongs together when themes are mixed. */
@@ -19,7 +24,7 @@ export const PARTS = {
   letters: ['fonts', 'type', 'ui', 'letters', 'lettering'],
   light: ['light', 'finish', 'effects', 'looks', 'swap'],
   camera: ['camera'],
-  world: ['worlds', 'world', 'drift', 'thread'],
+  world: ['worlds', 'world', 'drift', 'thread', 'path'],
 };
 export const themes = async () => Promise.all(readdirSync(home).filter((f) => f.endsWith('.js')).sort().map(async (f) => (await import(pathToFileURL(join(home, f)).href)).default));
 
@@ -68,6 +73,8 @@ const NOTES = {
   light: 'the lamps, and what they do to things',
   finish: "how the picture is developed: 'film', 'print', 'poster', 'ink', 'dither' or 'scan'",
   camera: 'travel: the way through the world. cycle: the shots, in turn. move: between beats. hold: while people read. Add your own shots, moves and holds here',
+  pointer: `what the pointer does, on computers. ${Object.entries(POINTER).map(([k, v]) => `${k}: ${v.join(' ')}`).join('. ')}`,
+  mask: `how every new place opens: ${MASKS.join(' ')}. A beat can have its own`,
   worlds: 'the places. before, crowd, turn and after are the four parts of every story. Add places of your own beside them',
 };
 /** The file a site gets. */
@@ -96,6 +103,14 @@ export async function fromFlags(opt, fallback) {
   if (opt('accent') || opt('palette')) theme.palette = { ...theme.palette, ...(opt('accent') && { accent: hex(opt('accent')) }), ...(opt('palette') && { colors: opt('palette').split(',').map((c) => hex(c.trim())) }) };
   if (opt('font') || opt('body')) theme.fonts = { ...theme.fonts, ...(opt('font') && { heading: opt('font') }), ...(opt('body') && { body: opt('body') }) };
   if (opt('mode')) { if (!['dark', 'light', 'auto'].includes(opt('mode'))) throw new Error('--mode is dark, light or auto.'); theme.mode = opt('mode'); }
+  const choose = (flag, all, what) => { const v = opt(flag); if (v !== undefined && !all.includes(v)) throw new Error(`--${flag}: there is no ${what} "${v}". Use one of: ${all.join(', ')}.`); return v; };
+  const texture = choose('textures', Object.keys(TEXTURES), 'kind of texture');
+  if (texture) { const t = TEXTURES[texture]; if (theme.finish?.kind === 'dither' || t.finish) delete theme.finish; Object.assign(theme, over(theme, t)); }
+  const calm = choose('pointer', ['calm'], 'way') && { cursor: 'normal', particles: 'none', words: 'none', things: 'none', reveal: 'none' };
+  const tip = Object.fromEntries(Object.entries({ cursor: 'cursor', particles: 'particles', 'letters-hover': 'words', things: 'things', reveal: 'reveal' }).map(([f, k]) => [k, choose(f, POINTER[k], k)]).filter(([, v]) => v));
+  if (calm || Object.keys(tip).length) { theme.pointer = { ...theme.pointer, ...calm, ...tip }; if (calm) theme.effects = { ...theme.effects, gravity: false, fluid: 0, words: false }; }
+  const mask = choose('mask', MASKS, 'mask');
+  if (mask) theme.mask = mask;
   return source(theme, { name: opt('name'), why: opt('why') });
 }
 

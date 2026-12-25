@@ -22,6 +22,19 @@
 .sw-wd{display:inline-block;white-space:nowrap;perspective:4em}
 .sw-ch{display:inline-block;will-change:transform;transform-origin:50% 60%}
 
+.sw-filled,.sw-filled .sw-ch{-webkit-background-clip:text;background-clip:text;color:transparent!important;background-repeat:no-repeat}
+.sw-filled .sw-ch{padding:.12em;margin:-.12em}
+/* the pointer, when a theme wants its own. The real one stays for buttons and links. */
+.sw-cursor{position:absolute;z-index:7;left:0;top:0;pointer-events:none;opacity:0;transition:opacity .2s}
+.sw-cursor-on{opacity:1}
+.sw-cursor i{position:absolute;display:grid;place-items:center;translate:-50% -50%;border-radius:99px;font:600 13px/1 var(--sw-body);font-style:normal;transition:width .22s cubic-bezier(.2,.8,.2,1),height .22s cubic-bezier(.2,.8,.2,1),background .22s}
+.sw-cursor-ring i{width:34px;height:34px;border:1.5px solid var(--sw-fg)}
+.sw-cursor-ring.sw-cursor-hot i{width:64px;height:64px;background:var(--sw-fill);backdrop-filter:blur(3px)}
+.sw-cursor-dot i{width:12px;height:12px;background:var(--sw-accent)}
+.sw-cursor-dot.sw-cursor-hot i{width:44px;height:44px;color:var(--sw-bg)}
+.sw-cursor-glow i{width:min(46vw,520px);height:min(46vw,520px);background:radial-gradient(closest-side,color-mix(in srgb,var(--sw-accent) 34%,transparent),transparent);mix-blend-mode:screen}
+.sw-light .sw-cursor-glow i{mix-blend-mode:multiply}
+.sw-hide-cursor{cursor:none}
 .sw-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
 .sw-center .sw-row{justify-content:center}
 .sw .sw-pill{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border:1px solid transparent;border-radius:var(--sw-radius,99px);background:var(--sw-fg);color:var(--sw-bg);font:600 15px/1.2 var(--sw-body);text-decoration:none;cursor:pointer;transition:transform .18s ease-out,background .18s ease-out}
@@ -85,3 +98,22 @@
   .sw-skip{left:20px}
 }
 @media (prefers-reduced-motion:reduce){.sw *{transition-duration:.01ms!important}}
+
+/* a film: scripts/film.mjs. Nothing to press, nothing that runs on its own clock, and room for what phone apps put over a video */
+.sw-film *{transition:none!important;animation:none!important}
+.sw-film :is(.sw-rail,.sw-skip,.sw-sound,.sw-load,.sw-row){display:none!important}
+.sw-film .sw-stage canvas{opacity:1}
+.sw-voiced .sw-text{display:none}
+.sw-caption{position:absolute;z-index:6;left:50%;bottom:7%;width:max-content;max-width:74%;transform:translateX(-50%);padding:.34em .7em .4em;border-radius:.5em;background:color-mix(in srgb,var(--sw-bg) 78%,transparent);color:var(--sw-fg);font:600 26px/1.28 var(--sw-body);text-align:center;text-wrap:balance}
+.sw-voiced .sw-center{bottom:19%}
+.sw-caption:empty{display:none}
+.sw-end{margin:.7em 0 0;font:650 clamp(22px,2.2vw,30px)/1.25 var(--sw-body);color:var(--sw-fg)}
+.sw-film .sw-end::before{content:'';display:block;width:2.2em;height:3px;margin:0 0 .6em;border-radius:3px;background:var(--sw-accent)}
+.sw-film .sw-center .sw-end::before{margin-inline:auto}
+@media (max-aspect-ratio:17/20){
+  .sw-film .sw-beat{top:11.5%;left:26px;right:54px}
+  .sw-film .sw-beat :is(h1,h2){font-size:calc(47px*min(1.1,var(--sw-heading-size,1)))}
+  .sw-film .sw-text{font-size:20px;line-height:1.36}
+  .sw-film .sw-center .sw-end::before{margin-inline:0}
+  .sw-caption{bottom:18.5%;max-width:80%;left:47%;font-size:21px}
+}

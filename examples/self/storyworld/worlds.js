@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { FLOW, NOISE } from './glsl.js';
-import { clamp, rng, ss } from './util.js';
+import { clamp, rng, ss, stirBy } from './util.js';
 import { patch } from './materials.js';
 import { GROUNDS, SCENERY } from './names.js';
 import { SHAPES } from './objects.js';
@@ -41,7 +41,7 @@ export function makeDrift(spec, kit, seed = 11) {
         V.x += Math.sin(t * q.w * 0.5 + q.r) * 0.35 + q.o.x;
         V.y += Math.sin(t * q.w + q.r * 2) * 0.22 + q.o.y;
         const d = eye.z - V.z;
-        if (hand.on) { const h = Math.max(0, 1 - Math.sqrt(hand.ray.distanceSqToPoint(V)) / 1.1); q.v.x += hand.vx * h * dt * 5; q.v.y += hand.vy * h * dt * 5; }
+        stirBy(hand, hand.ray, V, q.v, dt, 1.1, 5);
         q.v.addScaledVector(q.o, -6 * dt).multiplyScalar(Math.exp(-dt * 1.8));
         q.o.addScaledVector(q.v, dt);
         /* keep the middle, where the props are, and the side with the words free */

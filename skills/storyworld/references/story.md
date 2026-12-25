@@ -1,6 +1,34 @@
 # Finding the story
 
-A project never says what its story is. It says what it does. The story is who was stuck, and what is different now.
+**A story is: somebody wants something, BUT something is in the way, SO it gets worse, BUT one thing changes, SO life is different.** Between two beats there must be a "but" or a "so". If only "and then" fits, cut the beat. A project never tells you this. It tells you what it does. You find who was stuck.
+
+Answer these four first. Nothing about the product in 1, 2 and 4:
+
+1. **Who, on which day?** "Lina, Friday night, paid for six" and not "users who share expenses".
+2. **What is in the way?** Something you could film without a computer in the picture. "She waits three days before she asks for it."
+3. **What do they do now?** One action. This is the turn, and the only place where the product is the hero.
+4. **What is different after?** Also something you could film. "Monday, nobody owes anybody lunch."
+
+Write them in `story.js` as `intent`. Every picture serves it. Then each beat gets a `job`, and `means`: one sentence from inside the viewer's head. *"I have done that too."* *"Wait, it knew that by itself?"* If you cannot write that sentence, the beat has no reason to exist.
+
+## From a feature to a scene
+
+| The project says | A list would show | The story shows |
+|---|---|---|
+| "Block distracting apps" | a phone with a list of blocked apps | 02:14 on a lock screen. One message. Then it is 03:40. |
+| "Offline first" | an icon with a crossed-out cloud | a tunnel; everybody's screen stops, hers does not |
+| "End-to-end encrypted" | a padlock | a letter that is still closed when it arrives |
+| "Automated backups" | a server with an arrow | a coffee, tipping, over a laptop. And she keeps laughing. |
+| "Real-time collaboration" | three cursors | "Are you still up?" "I'm in it. Look at line 12." |
+| "Loved by 10,000 teams" | the number, large | one of them, by name, if a file says so. Otherwise nothing. |
+
+The right column is always a moment, with a time, a place or a person in it. Make it from `alert`, `chat`, `receipt`, `note`, `ticket`, the project's own screens, and things.
+
+## A screen with a reason
+
+Before you show a screenshot, finish this sentence: *"She looks at it because ___, and what she sees is ___."* The first half decides where in the story it belongs. The second half is what you `mark` or `focus`. A screen that answers no question is left out, however good it looks.
+
+Let the finger cause the change (`tap`), keep the phone in place (`stay`, `then`), and put the phone away before the end. The last picture is what they got back, not the app.
 
 ## Where to look
 
@@ -32,6 +60,8 @@ A project never says what its story is. It says what it does. The story is who w
 | **The locked thing.** Yours, but out of reach, then set free. | privacy, self-hosting, export, access |
 | **One becomes many.** A small act spreads. | open source, publishing, networks |
 | **Through the machine.** Closer and closer to one object. | hardware, a single app, a library's core |
+
+`new.mjs --shape` writes these out, with the turn and the changing object in place (`shapes.mjs` lists them). `person` fits most apps.
 
 ## Two worked briefs
 
@@ -75,4 +105,5 @@ In both, nothing would make sense for another project. That is the goal.
 - The text adds the one fact the picture cannot show.
 - Short sentences. No adjectives in threes. No "seamless, powerful, effortless, unleash, reimagine, next-level".
 - Read only the titles from top to bottom. They should tell the story alone.
+- What the voice says (`say`) is a third thing: not the title, not the text. It is what a friend would tell you while you look at the picture. See `film.md`.
 - Use the project's language if its own copy is not in English, and set `lang`.

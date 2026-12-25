@@ -1,0 +1,119 @@
+/* storyworld. Every name starts with sw-, colours come from the story's palette, so it can live inside any site. */
+.sw{--sw-line:color-mix(in srgb,var(--sw-fg) 20%,transparent);--sw-fill:color-mix(in srgb,var(--sw-fg) 9%,transparent);position:relative;background:var(--sw-bg);color:var(--sw-fg);font-family:var(--sw-body)}
+.sw *,.sw *::before,.sw *::after{box-sizing:border-box}
+.sw-track{position:relative;height:calc((var(--n) * var(--pace, 1) + 1) * 100svh)}
+.sw-stage{position:sticky;top:0;height:100svh;overflow:hidden}
+.sw-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .7s ease-out}
+.sw-on .sw-stage canvas{opacity:1}
+/* a ground for the words until the scene draws its own */
+.sw-shade{position:absolute;inset:0;pointer-events:none;background:radial-gradient(90% 80% at 75% 30%,color-mix(in srgb,var(--sw-accent) 26%,transparent),transparent)}
+.sw-on .sw-shade{display:none}
+
+.sw-beat{position:absolute;z-index:3;top:0;bottom:0;left:clamp(20px,6vw,104px);width:min(36vw,560px);height:fit-content;margin-block:auto;pointer-events:none}
+.sw-beat:not([data-beat="0"]){opacity:0;visibility:hidden}
+.sw-right{left:auto;right:clamp(20px,6vw,104px)}
+.sw-center{left:0;right:0;top:auto;bottom:8svh;width:min(900px,86vw);margin:0 auto;text-align:center}
+.sw .sw-beat :is(h1,h2){margin:0 0 .28em;font:var(--sw-heading-style,normal) var(--sw-heading-weight,700) calc(clamp(40px,5.4vw,92px)*var(--sw-heading-size,1))/var(--sw-heading-line,.98) var(--sw-heading);text-transform:var(--sw-heading-case,none);letter-spacing:var(--sw-heading-spacing,-.03em);color:var(--sw-fg);text-wrap:balance}
+.sw .sw-center :is(h1,h2){font-size:calc(clamp(38px,4.8vw,80px)*var(--sw-heading-size,1))}
+.sw .sw-text{margin:0;max-width:34em;font:400 calc(clamp(17px,1.35vw,21px)*var(--sw-text-size,1))/1.5 var(--sw-body);color:var(--sw-dim);text-wrap:pretty}
+.sw-center .sw-text{margin-inline:auto}
+.sw .sw-kicker{margin:0 0 14px;font:600 15px/1.3 var(--sw-body);color:var(--sw-dim)}
+.sw-beat :is(a,button,input,summary){pointer-events:auto}
+.sw-wd{display:inline-block;white-space:nowrap;perspective:4em}
+.sw-ch{display:inline-block;will-change:transform;transform-origin:50% 60%}
+
+.sw-filled,.sw-filled .sw-ch{-webkit-background-clip:text;background-clip:text;color:transparent!important;background-repeat:no-repeat}
+.sw-filled .sw-ch{padding:.12em;margin:-.12em}
+/* the pointer, when a theme wants its own. The real one stays for buttons and links. */
+.sw-cursor{position:absolute;z-index:7;left:0;top:0;pointer-events:none;opacity:0;transition:opacity .2s}
+.sw-cursor-on{opacity:1}
+.sw-cursor i{position:absolute;display:grid;place-items:center;translate:-50% -50%;border-radius:99px;font:600 13px/1 var(--sw-body);font-style:normal;transition:width .22s cubic-bezier(.2,.8,.2,1),height .22s cubic-bezier(.2,.8,.2,1),background .22s}
+.sw-cursor-ring i{width:34px;height:34px;border:1.5px solid var(--sw-fg)}
+.sw-cursor-ring.sw-cursor-hot i{width:64px;height:64px;background:var(--sw-fill);backdrop-filter:blur(3px)}
+.sw-cursor-dot i{width:12px;height:12px;background:var(--sw-accent)}
+.sw-cursor-dot.sw-cursor-hot i{width:44px;height:44px;color:var(--sw-bg)}
+.sw-cursor-glow i{width:min(46vw,520px);height:min(46vw,520px);background:radial-gradient(closest-side,color-mix(in srgb,var(--sw-accent) 34%,transparent),transparent);mix-blend-mode:screen}
+.sw-light .sw-cursor-glow i{mix-blend-mode:multiply}
+.sw-hide-cursor{cursor:none}
+.sw-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
+.sw-center .sw-row{justify-content:center}
+.sw .sw-pill{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border:1px solid transparent;border-radius:var(--sw-radius,99px);background:var(--sw-fg);color:var(--sw-bg);font:600 15px/1.2 var(--sw-body);text-decoration:none;cursor:pointer;transition:transform .18s ease-out,background .18s ease-out}
+.sw .sw-quiet{background:var(--sw-fill);color:var(--sw-fg);border-color:var(--sw-line);backdrop-filter:blur(10px)}
+/* a theme can ask for buttons that are only a line, or only words */
+.sw .sw-b-line .sw-pill{background:color-mix(in srgb,var(--sw-bg) 55%,transparent);color:var(--sw-fg);border-color:currentColor}
+.sw .sw-b-plain .sw-pill{background:none;color:var(--sw-fg);border:0;padding:0 6px;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:7px;text-decoration-color:var(--sw-accent);backdrop-filter:none}
+.sw-b-plain .sw-roll{overflow:visible}
+.sw-b-plain .sw-roll>span::after{display:none}
+.sw-pill:active{transform:scale(.96)}
+.sw :is(a,button):focus-visible{outline:2px solid var(--sw-accent);outline-offset:3px}
+/* the label rolls over under the pointer */
+.sw-roll{display:block;overflow:hidden;line-height:1.35}
+.sw-roll>span{display:block;position:relative;transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+.sw-roll>span::after{content:attr(data-t);content:attr(data-t) / "";position:absolute;left:0;top:100%;white-space:nowrap}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){.sw-track:not(.sw-b-plain) .sw-pill:hover .sw-roll>span{transform:translateY(-100%)}}
+
+.sw-tags{position:absolute;inset:0;z-index:2;pointer-events:none;overflow:hidden}
+.sw-tag{position:absolute;left:0;top:0;display:grid;justify-items:center;padding:7px 13px;border-radius:14px;background:color-mix(in srgb,var(--sw-bg) 74%,transparent);backdrop-filter:blur(8px);font:500 14px/1.3 var(--sw-body);white-space:nowrap;opacity:0;visibility:hidden}
+.sw-tag b{font-weight:650}
+.sw-tag small{font-size:12.5px;color:var(--sw-dim)}
+
+.sw-rail{position:absolute;z-index:5;right:max(10px,env(safe-area-inset-right));top:50%;display:grid;transform:translateY(-50%)}
+.sw-rail button{width:28px;height:28px;padding:0;border:0;background:none;cursor:pointer;display:grid;place-items:center}
+.sw-rail button::before{content:'';width:6px;height:6px;border-radius:9px;background:var(--sw-fg);opacity:.4;transition:height .25s ease-out,opacity .25s ease-out}
+.sw-rail button:hover::before{opacity:.8}
+.sw-rail [aria-current]::before{height:20px;opacity:1}
+.sw .sw-skip,.sw .sw-sound{position:absolute;z-index:5;bottom:calc(22px + env(safe-area-inset-bottom));min-height:40px;padding:0 16px;font-size:14px}
+.sw-skip{left:clamp(20px,6vw,104px)}
+.sw-sound{right:52px}
+.sw-sound[aria-pressed=true]{border-color:var(--sw-accent)}
+.sw-r-bars .sw-rail button::before{width:16px;height:2px;border-radius:0}
+.sw-r-bars .sw-rail [aria-current]::before{width:26px;height:2px}
+.sw-r-squares .sw-rail button::before{border-radius:0}
+.sw-r-squares .sw-rail [aria-current]::before{height:12px;width:12px}
+.sw-load{position:absolute;z-index:4;left:50%;bottom:9svh;width:34px;height:46px;margin-left:-17px;border:2px solid var(--sw-fg);border-radius:14px;overflow:hidden;opacity:.9;transition:opacity .4s ease-out}
+.sw-load i{position:absolute;inset:3px;border-radius:8px;background:var(--sw-accent);transform:scaleY(0);transform-origin:bottom;transition:transform .4s ease-out}
+.sw-on .sw-load,.sw-plain .sw-load{display:none}
+
+/* inside another page: melt into what is above and below */
+.sw-embedded .sw-track::before,.sw-embedded .sw-track::after{content:'';position:absolute;z-index:4;left:0;right:0;height:26svh;pointer-events:none}
+.sw-embedded .sw-track::before{top:-1px;background:linear-gradient(var(--sw-page,var(--sw-bg)),transparent)}
+.sw-embedded .sw-track::after{bottom:-1px;background:linear-gradient(transparent,var(--sw-page,var(--sw-bg)))}
+
+/* no WebGL: the same words as an ordinary page */
+.sw-plain .sw-track{height:auto}
+.sw-plain .sw-stage{position:static;height:auto;overflow:visible;padding:110px 0 40px}
+.sw-plain :is(canvas,.sw-shade,.sw-tags,.sw-rail,.sw-skip),.sw-plain .sw-track::before,.sw-plain .sw-track::after{display:none}
+.sw-plain .sw-center .sw-row{justify-content:flex-start}
+.sw-plain .sw-center .sw-text{margin-inline:0}
+.sw-plain .sw-beat{position:static;width:auto;max-width:680px;margin:0 auto 76px;padding-inline:20px;opacity:1!important;visibility:visible!important;transform:none!important;text-align:left}
+
+@media (max-aspect-ratio:17/20){
+  .sw-beat{top:calc(76px + env(safe-area-inset-top));bottom:auto;left:20px;right:44px;width:auto;margin:0;text-align:left}
+  .sw .sw-beat :is(h1,h2){font-size:calc(clamp(34px,10.4vw,68px)*min(1,var(--sw-heading-size,1)));margin-bottom:.24em}
+  .sw .sw-text{font-size:16px;line-height:1.42}
+  .sw-center .sw-row{justify-content:flex-start}
+  .sw-row{margin-top:16px}
+  .sw-rail{right:4px;top:auto;bottom:calc(16px + env(safe-area-inset-bottom));transform:none}
+  .sw-tag{font-size:12.5px;padding:5px 9px}
+  .sw-skip{left:20px}
+}
+@media (prefers-reduced-motion:reduce){.sw *{transition-duration:.01ms!important}}
+
+/* a film: scripts/film.mjs. Nothing to press, nothing that runs on its own clock, and room for what phone apps put over a video */
+.sw-film *{transition:none!important;animation:none!important}
+.sw-film :is(.sw-rail,.sw-skip,.sw-sound,.sw-load,.sw-row){display:none!important}
+.sw-film .sw-stage canvas{opacity:1}
+.sw-voiced .sw-text{display:none}
+.sw-caption{position:absolute;z-index:6;left:50%;bottom:7%;width:max-content;max-width:74%;transform:translateX(-50%);padding:.34em .7em .4em;border-radius:.5em;background:color-mix(in srgb,var(--sw-bg) 78%,transparent);color:var(--sw-fg);font:600 26px/1.28 var(--sw-body);text-align:center;text-wrap:balance}
+.sw-voiced .sw-center{bottom:19%}
+.sw-caption:empty{display:none}
+.sw-end{margin:.7em 0 0;font:650 clamp(22px,2.2vw,30px)/1.25 var(--sw-body);color:var(--sw-fg)}
+.sw-film .sw-end::before{content:'';display:block;width:2.2em;height:3px;margin:0 0 .6em;border-radius:3px;background:var(--sw-accent)}
+.sw-film .sw-center .sw-end::before{margin-inline:auto}
+@media (max-aspect-ratio:17/20){
+  .sw-film .sw-beat{top:11.5%;left:26px;right:54px}
+  .sw-film .sw-beat :is(h1,h2){font-size:calc(47px*min(1.1,var(--sw-heading-size,1)))}
+  .sw-film .sw-text{font-size:20px;line-height:1.36}
+  .sw-film .sw-center .sw-end::before{margin-inline:0}
+  .sw-caption{bottom:18.5%;max-width:80%;left:47%;font-size:21px}
+}

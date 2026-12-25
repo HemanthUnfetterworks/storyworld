@@ -25,3 +25,32 @@ export function magnets(root, pick = '.sw-pill') {
   root.addEventListener('pointerleave', leave);
   return () => { cancelAnimationFrame(id); root.removeEventListener('pointermove', move); root.removeEventListener('pointerleave', leave); held.forEach((_, e) => { e.style.translate = ''; }); };
 }
+
+/** A pointer of its own: 'ring', 'dot' or 'glow'. `hot` says whether something under it can be pressed, or gives the word to show. */
+export function makeCursor(stage, kind) {
+  if (!['ring', 'dot', 'glow', 'none'].includes(kind) || !matchMedia('(hover: hover) and (pointer: fine)').matches) return null;
+  if (kind === 'none' || kind === 'dot') stage.classList.add('sw-hide-cursor');
+  if (kind === 'none') return { step() {}, dispose() { stage.classList.remove('sw-hide-cursor'); } };
+  const box = document.createElement('div');
+  box.className = `sw-cursor sw-cursor-${kind}`;
+  box.setAttribute('aria-hidden', 'true');
+  const i = document.createElement('i');
+  box.append(i);
+  stage.append(box);
+  let [x, y, here] = [0, 0, false];
+  return {
+    step(on, X, Y, hot, dt) {
+      if (on && !here) [x, y] = [X, Y];
+      here = on;
+      const k = kind === 'dot' ? 1 : 1 - Math.exp(-dt * (kind === 'glow' ? 7 : 16));
+      x += (X - x) * k;
+      y += (Y - y) * k;
+      box.classList.toggle('sw-cursor-on', on);
+      box.classList.toggle('sw-cursor-hot', !!hot);
+      const word = typeof hot === 'string' ? hot : '';
+      if (i.textContent !== word) i.textContent = word;
+      box.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`;
+    },
+    dispose() { box.remove(); stage.classList.remove('sw-hide-cursor'); },
+  };
+}

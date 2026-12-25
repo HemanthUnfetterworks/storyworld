@@ -4,12 +4,12 @@ The engine is plain ES modules, one stylesheet, and three.js **0.188.0** exactly
 
 ## An ordinary page
 
-`node scripts/new.mjs <folder>` gives `index.html`, `story.js`, `theme.js`, `brief.md`, `storyworld/` and `vendor/three/`. Put the folder on any static host. It needs a server, not `file://`. After changing words: `new.mjs <folder> --words`.
+`node scripts/new.mjs <folder> --asked "<their words>"` gives `index.html`, `story.js`, `theme.js`, `brief.md`, `storyworld/` and `vendor/three/`. Put the folder on any static host. It needs a server, not `file://`. After changing words: `new.mjs <folder> --words`.
 
 ## With a bundler
 
 ```
-node scripts/new.mjs <folder inside the source> --bundler
+node scripts/new.mjs <folder inside the source> --bundler --asked "<their words>"
 npm install three@0.188.0
 ```
 

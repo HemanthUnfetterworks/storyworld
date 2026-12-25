@@ -8,10 +8,12 @@ import { makeClouds, makeDrift, makeDust, makeGround, makeScenery } from './worl
 import { AIR } from './names.js';
 import { resolve as complete } from './resolve.js';
 import { makeThread } from './thread.js';
+import { makePath } from './path.js';
 import { makeGravity } from './gravity.js';
 import { makeWords } from './words.js';
-import { poseLetters, splitHeading } from './text.js';
-import { magnets } from './cursor.js';
+import { fillLetters, makeHover, poseLetters, splitHeading } from './text.js';
+import { magnets, makeCursor } from './cursor.js';
+import { makeMasks } from './masks.js';
 import { palette as fill, shade } from './palette.js';
 
 const [NEAR, FAR] = [0.2, 70];
@@ -63,8 +65,12 @@ export async function start(o) {
   const LAST = list.length - 1;
   const fx = { fluid: 0.75, glow: 1, grain: 1, glass: 0.6, focus: 1, dots: 0, words: true, gravity: true, ...(finish.kind === 'dither' ? { dots: finish.size ?? 3 } : {}), ...story.effects };
   const linger = clamp(camera.linger, 0, 0.95);
-  const small = innerWidth < 800 || matchMedia('(pointer: coarse)').matches;
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /* a film is drawn frame by frame, so it can always be the best picture */
+  const small = !o.film && (innerWidth < 800 || matchMedia('(pointer: coarse)').matches);
+  const calm = !o.film && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /* what the pointer does. Nothing of it on touch screens, in films, or for visitors who want less motion */
+  const tip = story.pointer;
+  const play = !small && !calm && !o.film;
   const pal = fill(story);
   const trash = [];
 
@@ -87,9 +93,10 @@ export async function start(o) {
   const css = getComputedStyle(o.root);
   const family = (name) => css.getPropertyValue(name).trim() || 'system-ui, sans-serif';
   const resolve = (f) => f.replace(/var\((--[\w-]+)(?:,\s*([^)]+))?\)/g, (_, n, d) => css.getPropertyValue(n).trim() || d || 'sans-serif');
+  const surfaces = new Map();
   const kit = {
     T, gl, scene, cam, lens, small, calm, url, keyColor, time: lens.shared.uT, palette: pal, story,
-    ...lookbook(theme), sheet: (map, w, h, opts) => makeSheet(map, w, h, lens.shared.uT, opts), patch, fit, shade, ss, mix, clamp,
+    ...lookbook(theme, surfaces), sheet: (map, w, h, opts) => makeSheet(map, w, h, lens.shared.uT, opts), patch, fit, shade, ss, mix, clamp,
     drawTheme: { accent: pal.accent, onAccent: pal.onAccent, colors: pal.colors, heading: resolve(family('--sw-heading')), body: resolve(family('--sw-body')) },
     canvasTexture: (c) => setTexture(new T.CanvasTexture(c)),
     texture(src) {
@@ -120,6 +127,11 @@ export async function start(o) {
     prop: (d) => makeProp(d, kit),
   };
   await Promise.race([document.fonts.ready.then(() => Promise.all([`700 40px ${kit.drawTheme.heading}`, `500 40px ${kit.drawTheme.body}`].map((f) => document.fonts.load(f).catch(() => 0)))), new Promise((r) => setTimeout(r, 2500))]);
+
+  /* textures a theme brings along */
+  await Promise.all(Object.entries(theme.looks).filter(([, l]) => l?.image).map(async ([name, l]) => {
+    try { const q = (await kit.texture(l.image)).clone(); q.wrapS = q.wrapT = T.MirroredRepeatWrapping; q.needsUpdate = true; trash.push(q); surfaces.set(name, q); } catch (err) { failed(`look "${name}"`, err); }
+  }));
 
   /* ---- light ---- */
   const envs = [studio(gl, false, shade(pal.colors[1] ?? pal.accent, 0.45), shade(pal.accent, 0.45), light_.lamps), studio(gl, true, undefined, undefined, light_.lamps)];
@@ -174,10 +186,13 @@ export async function start(o) {
     if (finish.duotone) { F.uDuo.value = finish.duotone[2] ?? 1; F.uDuoA.value.setStyle(finish.duotone[0], T.LinearSRGBColorSpace); F.uDuoB.value.setStyle(finish.duotone[1], T.LinearSRGBColorSpace); }
   }
   lens.shared.uStir.value = fx.fluid;
+  lens.shared.uReach.value = tip.size;
   lens.shared.uLampC.value.set(story.thread?.color ?? pal.accent).lerp(white, 0.35);
 
   /* ---- props ---- */
-  const gravity = makeGravity();
+  const gravity = makeGravity(tip.things, tip.strength);
+  const loose = fx.gravity && !calm && (tip.things === 'float' || tip.things === 'push');
+  const facing = { none: 0, turn: 2.6 * tip.strength }[tip.things] ?? 1;
   const props = [];
   const NUM = ['tilt', 'spin', 'scan', 'open', 'tidy', 'melt', 'on'];
   /** Fill every pose from the one before, so later poses only say what changes. */
@@ -279,15 +294,38 @@ export async function start(o) {
     heads = curve(marks.map((m, i) => Math.min(1, lengths[Math.round((m / (pts.length - 1)) * 2000)] / lengths[2000] + (list[i].stay ? 0.01 : 0))));
   }
 
+  /* ---- the way the camera travels ---- */
+  let road = null;
+  if (story.path) {
+    road = add('path', () => makePath(places, list, places.map((p, i) => p.clone().add(V(shots[i][0], 0, shots[i][2]))), kit, story.path, story.path.color ?? pal.accent));
+    if (road) scene.add(road.object);
+  }
+  const gaze = V();
+
   /* ---- words ---- */
-  const letters = list.map((b, k) => ({ name: theme.lettering[b.letters] ?? b.letters, chars: calm || b.letters === 'none' ? [] : splitHeading(beats[k].querySelector('h1,h2'), k + 1) }));
+  const letters = list.map((b, k) => ({ name: theme.lettering[b.letters] ?? b.letters, chars: calm || (b.letters === 'none' && !b.fill && tip.words === 'bend') ? [] : splitHeading(beats[k].querySelector('h1,h2'), k + 1) }));
+  /* pictures and colours inside the letters */
+  const fills = [];
+  for (const [k, b] of list.entries()) {
+    if (!b.fill) continue;
+    try {
+      const q = fillLetters(beats[k].querySelector('h1,h2'), letters[k].chars, b.fill, url);
+      const src = typeof b.fill === 'string' ? b.fill : b.fill.image;
+      if (src) { const { image: im } = await kit.texture(src); q.ratio = (im.naturalWidth || im.width) / (im.naturalHeight || im.height); }
+      fills[k] = q;
+    } catch (err) { failed(`beat ${k}, fill`, err); beats[k].querySelector('h1,h2').classList.remove('sw-filled'); }
+  }
+  const hover = play && !['bend', 'none'].includes(tip.words) ? makeHover(tip.words, tip.strength, tip.size) : null;
+  const cursor = play ? makeCursor(stage, tip.cursor) : null;
+  const masks = await makeMasks(list, kit, failed);
+  const accent = new T.Color().setStyle(pal.accent, T.LinearSRGBColorSpace);
   const words = makeWords(stage, beats, lens.fin, LAST);
   const free = magnets(o.root);
 
   /* ---- size: sharp first; smaller only if that really makes it faster ---- */
   const dpr = devicePixelRatio || 1;
-  const top = Math.min(dpr, small ? 1.8 : 1.75);
-  const low = Math.min(dpr, small ? 1.3 : 1);
+  const top = o.film ? dpr : Math.min(dpr, small ? 1.8 : 1.75);
+  const low = o.film ? dpr : Math.min(dpr, small ? 1.3 : 1);
   let [res, W, H, tall] = [top, 1, 1, false];
   let boxes = [];
   const size = () => {
@@ -301,6 +339,8 @@ export async function start(o) {
     lens.fin.uCell.value = finish.kind === 'poster' ? (finish.size ?? 5) : Math.max(2, (finish.size ?? { print: 6, ink: 5, scan: 3 }[finish.kind] ?? 6) * res);
     tall = W / H < 0.85;
     words.size(W, H, res);
+    fills.forEach((q) => q?.lay());
+    hover?.dirty();
     boxes = beats.map((b) => { const kids = [...b.children]; const l = Math.min(...kids.map((q) => q.offsetLeft)); const r = Math.max(...kids.map((q) => q.offsetLeft + q.offsetWidth)); return [(b.offsetLeft + (l + r) / 2) / W, 1 - (b.offsetTop + b.offsetHeight / 2) / H, (r - l) / 2 / W, b.offsetHeight / 2 / H]; });
   };
   size();
@@ -317,7 +357,7 @@ export async function start(o) {
   let was = s;
   let last = performance.now();
   const caster = new T.Raycaster();
-  const hand = { on: false, ray: caster.ray, vx: 0, vy: 0, sx: 0, sy: 0, x: 0, y: 0 };
+  const hand = { on: false, ray: caster.ray, vx: 0, vy: 0, sx: 0, sy: 0, x: 0, y: 0, k: 0, how: tip.particles, force: tip.strength, reach: tip.size };
   const from = { x: 0, y: 0 };
   const burst = [0, 0, 1, 0];
   const stirs = [makeStir(), makeStir()];
@@ -329,7 +369,8 @@ export async function start(o) {
     hand.x = ((e.clientX - r.left) / W) * 2 - 1;
     hand.y = 1 - ((e.clientY - r.top) / H) * 2;
     if (!hand.on) { from.x = hand.x; from.y = hand.y; }
-    hand.on = Math.abs(hand.y) <= 1.05;
+    hand.on = Math.abs(hand.y) <= 1.05 && Math.abs(hand.x) <= 1.05;
+    hand.over = !!e.target.closest?.('a,button');
   };
   const lift = (e) => { if (e.pointerType !== 'mouse') hand.on = false; };
   /** The nearest prop under the pointer that does something when pressed. */
@@ -369,6 +410,9 @@ export async function start(o) {
   const project = (p) => { P2.copy(p).project(cam); return { x: (P2.x + 1) / 2, y: (P2.y + 1) / 2, front: P2.z < 1 }; };
   const clear = (v) => { if (tall) return 1; const q = project(v); const x = q.x; const [l, r] = [frameAt(s, 2), frameAt(s, 3)]; const band = ss(0.1, 0.24, q.y) * ss(0.9, 0.76, q.y); return 1 - 0.9 * band * Math.max(l * ss(0.48, 0.36, x), r * ss(0.52, 0.64, x)); };
 
+  /** 0 behind the words, 1 away from them. */
+  const onWords = (v) => { const a = wordsAt(Math.round(s), s, LAST).a; const q = a && project(v); if (!a || !q.front) return 1; const b = boxes[Math.round(s)]; return 1 - a * ss(0.13, 0.05, Math.hypot(Math.max(0, Math.abs(q.x - b[0]) - b[2]), Math.max(0, Math.abs(q.y - b[1]) - b[3]))); };
+
   function placeProps(dt) {
     for (const q of props) {
       const { p, k, hero, poses, made: m } = q;
@@ -392,7 +436,8 @@ export async function start(o) {
       if (tall) { const c = hero ? look : places[Math.min(LAST, Math.max(0, k))]; P.x = c.x + (P.x - c.x) * 0.62; }
       let grow = mix(a.size, b.size, f);
       /* a narrow screen: nothing wider than the screen */
-      if (tall && q.wide) grow *= Math.min(1, Math.max(1.6, 4 - Math.abs(P.x - places[k].x) * 1.6) / (q.wide * grow));
+      if (!tall && o.film && q.wide) grow *= Math.min(1, (story.beats[k]?.side === 'center' ? 5 : 2.75) / (q.wide * grow));
+      if (tall && q.wide) grow *= Math.min(1, Math.max(1.6, (o.film ? 2.8 : 4) - Math.abs(P.x - places[k].x) * 1.6) / (q.wide * grow));
       E.set(mix(a.turn[0], b.turn[0], f), mix(a.turn[1], b.turn[1], f), mix(a.turn[2], b.turn[2], f));
       const spin = p.spin ?? 0;
       if (spin && !calm) E.y += t * spin;
@@ -418,7 +463,7 @@ export async function start(o) {
         else if (how === 'sink') P.y -= exit * exit * 7;
         else if (how === 'shrink') grow *= 1 - exit;
       }
-      if (p.face !== 0 && !small && !calm && hand.on && !m.still) { E.y += hand.sx * 0.16 * (p.face ?? 1); E.x -= hand.sy * 0.11 * (p.face ?? 1); }
+      if (p.face !== 0 && facing && !small && !calm && hand.on && !m.still) { E.y += hand.sx * 0.16 * facing * (p.face ?? 1); E.x -= hand.sy * 0.11 * facing * (p.face ?? 1); }
       if (q.body) gravity.step(q.body, P);
       q.g.position.copy(P);
       q.g.quaternion.setFromEuler(E);
@@ -438,6 +483,7 @@ export async function start(o) {
     }
   }
 
+  let closer = 1;
   function frame(dt) {
     if (!calm) t += dt;
     lit += ((light ? 1 : 0) - lit) * ease(dt, 7);
@@ -459,7 +505,7 @@ export async function start(o) {
     const h1 = calm ? {} : held(list[c1].hold);
     const by = (n) => (calm ? 0 : mix(h0[n], h1[n], ss(0.2, 0.8, cf)));
     const plus = (n) => (way[n] ?? 0) * go;
-    pos.set(shot(cs, 0) * (tall ? 0.45 : 1) + plus('right') * (tall ? 0.5 : 1) + by('right'), 0, (shot(cs, 2) + plus('back')) * (tall ? 1.42 : 1) + by('back'));
+    pos.set(shot(cs, 0) * (tall ? 0.45 : 1) + plus('right') * (tall ? 0.5 : 1) + by('right'), 0, (shot(cs, 2) + plus('back')) * (tall ? (o.film ? 1.2 : 1.42) : 1) * closer + by('back'));
     const turn = ((whole ? way.turn * ss(0, 1, cf) : plus('turn')) + by('turn')) * (Math.PI / 180);
     if (turn) pos.applyAxisAngle(UP, turn);
     /* never closer than arm's length, and never under the ground */
@@ -468,14 +514,31 @@ export async function start(o) {
     pos.y = shot(cs, 1) + plus('up') + by('up');
     if ((grounded[c0] || grounded[c1]) && pos.y < -1.3) pos.y = Math.max(pos.y, Math.min(-1.3, shot(cs, 1)));
     pos.add(look);
+    gaze.copy(look);
+    /* between two places the camera comes down to the way and travels along it. Not when it would have to look behind itself */
+    let riding = 0;
+    let bank = 0;
+    if (road && !calm && !list[c1].stay && LAST) {
+      const q = road.ride(s);
+      const [ax, az, bx, bz] = [look.x - pos.x, look.z - pos.z, q.to.x - q.eye.x, q.to.z - q.eye.z];
+      const same = (ax * bx + az * bz) / Math.max(1e-3, Math.hypot(ax, az) * Math.hypot(bx, bz));
+      /* on a steep climb or descent it stays closer to its own shot, or everything would be seen from above */
+      const step = P2.copy(places[c1]).sub(places[c0]);
+      const level = Math.hypot(step.x, step.z) / Math.max(step.length(), 1e-3);
+      riding = mix(0.35, 1, ss(0.4, 0.85, level)) * ss(0.06, 0.4, cf) * ss(0.94, 0.62, cf) * q.amount * ss(-0.1, 0.6, same) * (whole ? 0 : 1);
+      pos.lerp(q.eye, riding);
+      /* the next thing comes into view on the way there, on a narrow screen as well */
+      gaze.lerp(q.to.lerp(places[c1], ss(0.3, 0.85, cf) * (tall ? 0.85 : 0.55)), riding);
+      bank = -q.bend * 7 * riding;
+    }
     if (!small && !calm) { pos.x += hand.sx * 0.42 * camera.follow; pos.y += hand.sy * 0.24 * camera.follow; }
     cam.position.copy(pos);
     const lensNow = shot(cs, 3) + plus('lens');
-    cam.fov = clamp(lensNow * (tall ? 1.42 : 1) + (calm ? 0 : Math.min(5, Math.abs(vel) * 2.2) * camera.kick), 8, 115);
+    cam.fov = clamp(lensNow * (tall ? (o.film ? 1.24 : 1.42) : 1) + (calm ? 0 : Math.min(5, Math.abs(vel) * 2.2) * camera.kick), 8, 115);
     cam.up.set(calm ? 0 : Math.sin(clamp(vel, -2, 2) * 0.025) * camera.kick, 1, 0);
-    cam.setViewOffset(W, H, tall ? 0 : -W * frameAt(s, 0), tall ? -H * 0.17 : H * frameAt(s, 1), W, H);
-    cam.lookAt(look);
-    const roll = calm ? 0 : shot(cs, 4) + plus('roll') + by('roll');
+    cam.setViewOffset(W, H, tall ? 0 : -W * frameAt(s, 0) * (1 - riding * 0.8), tall ? -H * (o.film?.lower ?? 0.17) * (1 - riding * 0.5) : H * frameAt(s, 1) * (1 - riding * 0.8), W, H);
+    cam.lookAt(gaze);
+    const roll = calm ? 0 : shot(cs, 4) + plus('roll') + by('roll') + bank;
     if (roll) cam.rotateZ((roll * Math.PI) / 180);
     cam.updateMatrixWorld();
     /* colours of the air */
@@ -512,8 +575,10 @@ export async function start(o) {
     S0.k = hand.on && !calm ? clamp(Math.hypot(S0.vx, S0.vy) * 3) * 0.85 : 0;
     from.x = hand.x;
     from.y = hand.y;
+    hand.k += ((hand.on && play ? 1 : 0) - hand.k) * ease(dt, 5);
+    lens.shared.uHand.value.set(((hand.x + 1) / 2) * asp, (hand.y + 1) / 2, hand.k * tip.strength, { flow: 0, part: 1, pull: 2, swirl: 3, none: -1 }[tip.particles]);
 
-    if (fx.gravity && !calm) gravity.begin(cam, hand, dt, hand.on && Math.hypot(hand.vx, hand.vy) > 0.02);
+    if (loose) gravity.begin(cam, hand, dt, hand.on && Math.hypot(hand.vx, hand.vy) > 0.02);
     placeProps(dt);
     for (const { k, g } of own) { const end = k + spanOf(k); const enter = k ? ss(-0.8, -0.18, s - k) : opened; const exit = end === LAST ? 0 : ss(0.2, 0.62, s - end); g.visible = enter > 0 && (list[k].step ? exit < 1 || s < end + 0.9 : exit < 1); if (!g.visible) continue; try { list[k].step?.({ ...kit, group: g, d: s - k, s, t, dt, calm, hand, enter, exit }); } catch (err) { failed(`beat ${k}, step`, err); list[k].step = null; } }
     for (const g of land) { const { sharp } = g; const amount = (g.k ? ss(-0.8, -0.1, s - g.k) : 1) * (g.k + spanOf(g.k) === LAST ? 1 : 1 - ss(sharp ? 0.2 : 0.6, sharp ? 0.5 : 0.92, s - g.k - spanOf(g.k))); g.set(amount); if (g.step && amount > 0.004) try { g.step({ d: s - g.k, s, t, dt, calm, hand, enter: amount, exit: 0 }); } catch (err) { failed(`beat ${g.k}, world step`, err); g.step = null; } }
@@ -526,6 +591,7 @@ export async function start(o) {
     G[0].set(0, 0, 0, 0);
     G[1].set(0, 0, 0, 0);
     S1.k = 0;
+    if (road) road.step(t, s, pos, mix(tall ? 7 : 4.6, 0.5, riding), boxes[Math.round(s)], wordsAt(Math.round(s), s, LAST).a * 0.94, onWords);
     if (thread) {
       const h = heads(s);
       thread.u.uHead.value = h;
@@ -551,9 +617,14 @@ export async function start(o) {
     /* pose the letters first: the bent copy is measured from where they are */
     letters.forEach((l, k) => { if (Math.abs(s - k) < 0.6) if (l.chars.length) try { poseLetters(l.chars, l.name, k === 0 && s < 0 ? 0 : (k === LAST && s > LAST) ? 0 : s - k, k === 0 ? clamp(opened * 1.2) : 1); } catch (err) { l.name = 'rise'; failed(`beat ${k}, letters`, err); } });
     o.onWords(s);
-    if (raf) words.step(s, dt, stirs, burst, fx.words && !calm && opened >= 1);
+    const now = Math.round(s);
+    if (raf) words.step(s, dt, stirs, burst, fx.words && !calm && opened >= 1 && tip.words === 'bend' && !fills[now]);
+    if (hover) { const still = Math.abs(s - now) < 0.02 && opened >= 1; const r = still && hand.on ? canvas.getBoundingClientRect() : null; hover.step(still ? letters[now].chars : null, r && { x: r.left + ((hand.x + 1) / 2) * W, y: r.top + ((1 - hand.y) / 2) * H }, dt, t); }
+    fills[now]?.slide(clamp((s - now) * 1.4 + (calm ? 0 : Math.sin(t * 0.35) * 0.5), -1, 1));
     burst[3] = 0;
     F.uBg.value.copy(grounds[0]).lerp(grounds[1], lit);
+    if (masks.has) masks.step(F, s, opened, { aspect: asp, tall, ground: F.uBg.value, accent, ink: inks[light ? 1 : 0] });
+    if (tip.reveal !== 'none') { F.uTorch.value.set((hand.x + 1) / 2, (hand.y + 1) / 2, 0.34 * tip.size, hand.k * Math.min(1, tip.strength)); F.uTorchHow.value = tip.reveal === 'color' ? 2 : 1; }
     colorInk(F.uWInk.value);
     F.uShade.value.set(...(tall ? [0, 0, 1, 0] : [frameAt(s, 2), frameAt(s, 3), 0, frameAt(s, 4)]));
     { /* the shade behind the words takes the colour of the air */
@@ -621,7 +692,9 @@ export async function start(o) {
     const w = want();
     if (!hold) s += (w - s) * ease(dt, calm ? 60 : camera.weight);
     if (Math.abs(w - s) < 1e-4) s = w;
-    stage.style.cursor = hand.on && !small && under() ? 'pointer' : '';
+    const hot = hand.on && !small ? under() : null;
+    stage.style.cursor = hot ? 'pointer' : '';
+    cursor?.step(hand.on, ((hand.x + 1) / 2) * W, ((1 - hand.y) / 2) * H, hot?.p.hint || !!hot || hand.over, dt);
     try { frame(dt); } catch (err) { dead = true; o.onDead?.(err); return; }
     pace(raw);
   };
@@ -639,7 +712,26 @@ export async function start(o) {
     get s() { return s; },
     fps: () => fps,
     res: () => res,
+    /**
+     * For films (scripts/film.mjs): stops the clock and gives back a function that draws one exact frame.
+     * place: where the story is, 0 to last. time: seconds. open: 0 to 1, how far the first beat has come in. near: 0 to 1, a slow step closer.
+     */
+    film() {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      hand.on = false;
+      return (place, time, open = 1, near = 0) => {
+        const step = time - t;
+        if (step <= 0 || step > 0.1) { was = place; vel = 0; t = time - 0.016; }
+        s = place;
+        opened = open;
+        closer = 1 - 0.09 * near;
+        frame(Math.max(0.001, time - t));
+      };
+    },
     /** Numbers about the picture, for models and scripts that cannot look at it. See scripts/check.mjs. */
+    /** Where the camera is and what it looks at, at story position v (tests/run.mjs). */
+    at(v) { s = was = v; frame(0.0001); return { eye: cam.position.toArray(), to: gaze.toArray() }; },
     probe() {
       frame(0.0001);
       const c = document.createElement('canvas');
@@ -693,6 +785,9 @@ export async function start(o) {
       ro.disconnect();
       io.disconnect();
       free();
+      cursor?.dispose();
+      hover?.dirty();
+      masks.dispose();
       words.dispose();
       const seen = new Set();
       scene.traverse((q) => { q.geometry?.dispose(); [].concat(q.material ?? []).forEach((m) => { if (!seen.has(m)) { seen.add(m); m.dispose(); } }); if (q.isInstancedMesh) q.dispose(); });

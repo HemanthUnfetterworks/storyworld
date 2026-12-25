@@ -3,9 +3,11 @@ import * as T from 'three';
 /**
  * Zero gravity under the pointer. Everything has a place the story gives it. Touch it and it comes loose: it drifts off,
  * slowly turning, then is drawn back to where its place is by then.
+ * how: 'float' comes loose and drifts, 'push' steps out of the way and springs back.
  */
-const DRIFT = 1.5; // seconds a thing stays weightless after the pointer has gone
-export function makeGravity() {
+export function makeGravity(how = 'float', strength = 1) {
+  const DRIFT = how === 'push' ? 0.12 : 1.5; // seconds a thing stays weightless after the pointer has gone
+  const FIRM = how === 'push' ? 9 : 1;
   const [ray, push, away, near, axis, right, up] = [new T.Ray(), new T.Vector3(), new T.Vector3(), new T.Vector3(), new T.Vector3(), new T.Vector3(), new T.Vector3()];
   const turn = new T.Quaternion();
   let [dt, on, sx, sy] = [0, false, 0, 0];
@@ -40,7 +42,7 @@ export function makeGravity() {
             b.free = 1;
             if (d > 1e-4) away.divideScalar(d); else away.copy(up);
             push.copy(right).multiplyScalar(sx * far).addScaledVector(up, sy * far).clampLength(0, 9);
-            b.v.addScaledVector(away, k * 2.4 * dt * (1 - b.heavy)).addScaledVector(push, k * 2.6 * dt * m).addScaledVector(ray.direction, k * 0.7 * dt * m).clampLength(0, 2.6 * m);
+            b.v.addScaledVector(away, k * 2.4 * strength * (how === 'push' ? 7 : 1) * dt * (1 - b.heavy)).addScaledVector(push, k * 2.6 * dt * m).addScaledVector(ray.direction, k * 0.7 * dt * m).clampLength(0, 2.6 * m);
             axis.crossVectors(ray.direction, push).addScaledVector(up, b.seed * 0.9).addScaledVector(right, 0.5 - Math.abs(b.seed));
             b.w.addScaledVector(axis, k * 1.5 * dt * m * m).clampLength(0, 2.4 * m * m);
           }
@@ -49,8 +51,8 @@ export function makeGravity() {
       if (!b.awake) return;
       b.free = Math.max(0, b.free - dt / DRIFT);
       const f = b.free * (1 - b.heavy * 0.5);
-      const stiff = 1.7 * (1 - f) + 0.03;
-      const drag = Math.exp(-dt * (2.6 * (1 - f) + 0.3));
+      const stiff = (1.7 * (1 - f) + 0.03) * FIRM;
+      const drag = Math.exp(-dt * (2.6 * (1 - f) + 0.3) * (how === 'push' ? 1.7 : 1));
       b.v.addScaledVector(b.o, -stiff * dt).multiplyScalar(drag);
       b.o.addScaledVector(b.v, dt).clampLength(0, b.heavy ? 0.9 : 1.6);
       if (b.q.w < 0) b.q.set(-b.q.x, -b.q.y, -b.q.z, -b.q.w);

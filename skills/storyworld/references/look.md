@@ -27,7 +27,12 @@
 | Colours feel random | Set `tint` on each beat: one colour for before, one for the turn, one for after |
 | Too loud | `effects: { fluid: 0.4, glow: 0.7 }`, one `drift`, not two |
 | Too quiet at the turn | New world, `letters: 'scatter'`, a swarm that changes form, `shot: 'hero'` |
-| The middle of a move is empty | props that enter `'far'` or `'near'`, a `drift`, the `thread` |
+| The mask is not seen | another place with other light behind it, a `color`, or `hold: true`; on phones a circle or ink, not bars |
+| A mask at every beat, and none is special | keep the one at the turn |
+| A photo in the letters cannot be read | more `veil` (0.6), a heavier `type.weight`, a quieter photo |
+| The texture looks stretched or like wallpaper | `repeat` higher or lower, less `relief`, a photo without shadows in it |
+| The mouse steals the show | `strength: 0.5`, or `particles: 'part'` and `words: 'none'` |
+| The middle of a move is empty | props that enter `'far'` or `'near'`, a `drift`, the `path` or the `thread` |
 | The camera goes through something | `exit: 'rise'` on that prop, or a different shot for the next beat |
 | Light theme looks washed out | stronger `tint`; dark objects (`look: 'rubber'`, `'steel'`), fewer white ones |
 | Under 50 frames a second | fewer glass or ice props in one beat, smaller `count`, `effects: { focus: 0.5 }` |

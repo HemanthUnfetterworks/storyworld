@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { FLOW, NOISE } from './glsl.js';
-import { clamp, mix, rng, ss } from './util.js';
+import { clamp, mix, rng, ss, stirBy } from './util.js';
+import { cutOut } from './cut.js';
 import { makeSheet, patch } from './materials.js';
 import { DRAWS, DRAW_SIZE } from './draws.js';
 import { FORMS, makeForm, roomIn, sample } from './forms.js';
@@ -28,12 +29,16 @@ async function pictureOf(o, kit) {
   if (o.image) return kit.texture(o.image);
   const painter = typeof o.draw === 'function' ? o.draw : DRAWS[o.draw];
   if (!painter) throw new Error(`storyworld: a "${o.kind}" needs image: 'path' or draw: one of ${Object.keys(DRAWS).join(', ')}.`);
-  const [w, h] = o.pixels ?? { phone: [600, 1272], laptop: [1120, 700] }[o.on] ?? DRAW_SIZE[o.draw] ?? [1024, 1024];
+  let [w, h] = o.pixels ?? { phone: [600, 1272], laptop: [1120, 700] }[o.on] ?? DRAW_SIZE[o.draw] ?? [1024, 1024];
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
-  painter(c.getContext('2d'), w, h, o, kit.drawTheme);
-  return kit.canvasTexture(c);
+  /* a chat is as tall as what is said in it */
+  if (o.draw === 'chat' && !o.on && !o.pixels) h = c.height = Math.min(1500, Math.max(300, painter(c.getContext('2d'), w, h, o, kit.drawTheme, true)));
+  const spots = painter(c.getContext('2d'), w, h, o, kit.drawTheme);
+  const t = kit.canvasTexture(c);
+  t.userData.spots = spots;
+  return t;
 }
 const ratio = (t) => { const i = t.image; return (i.naturalWidth || i.width || 1) / (i.naturalHeight || i.height || 1); };
 
@@ -48,7 +53,7 @@ function relief(kit, map, w, h, depth, side, look) {
   edge.side = T.DoubleSide;
   const before = edge.onBeforeCompile;
   edge.onBeforeCompile = (s) => { before(s); s.fragmentShader = patch(s.fragmentShader, '#include <map_fragment>', 'diffuseColor.a *= texture2D(map, vMapUv).a;'); };
-  edge.customProgramCacheKey = () => 'sw-relief';
+  edge.customProgramCacheKey = () => `sw-relief${edge.userData.key}`;
   const layers = new T.InstancedMesh(plane, edge, n);
   const m = new T.Matrix4();
   for (let i = 0; i < n; i++) layers.setMatrixAt(i, m.makeTranslation(0, 0, -depth / 2 + (depth * i) / n));
@@ -75,7 +80,13 @@ function wordTexture(text, o, kit) {
   return kit.canvasTexture(c);
 }
 
-function slabScreen(w, h, r, map, bright = 0.85) {
+/**
+ * The glass of a phone or laptop. It can hold several screens (one for each pose) and shows one, or two while it changes.
+ * focus: [x, y, zoom] goes closer to one place of the picture. mark: [x, y, width, height] keeps one part bright and dims the rest.
+ * tap: [x, y] a finger presses there, just before the screen changes. scroll: 0 to 1 moves down a picture taller than the glass.
+ * All places are 0 to 1, from the top left. Drawn screens know the names of their parts: mark: 'row 2', tap: 'button', focus: 'big'.
+ */
+function glass(w, h, r, maps, poses, bright = 0.85) {
   const s = new T.Shape();
   s.moveTo(-w / 2 + r, -h / 2);
   s.lineTo(w / 2 - r, -h / 2); s.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r);
@@ -85,16 +96,72 @@ function slabScreen(w, h, r, map, bright = 0.85) {
   const g = new T.ShapeGeometry(s, 10);
   const uv = g.attributes.uv;
   const p = g.attributes.position;
-  /* like CSS `object-fit: cover; object-position: top` */
-  const k = ratio(map) / (w / h);
-  for (let i = 0; i < uv.count; i++) {
-    const x = p.getX(i) / w;
-    const y = p.getY(i) / h;
-    uv.setXY(i, k > 1 ? x / k + 0.5 : x + 0.5, k > 1 ? y + 0.5 : 1 - (0.5 - y) * k);
-  }
-  return new T.Mesh(g, new T.MeshPhysicalMaterial({ color: '#000', emissive: '#fff', emissiveMap: map, emissiveIntensity: bright, roughness: 0.06, clearcoat: 1, envMapIntensity: 0.5 }));
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / w + 0.5, p.getY(i) / h + 0.5);
+  /* like CSS `object-fit: cover; object-position: top`; `scroll` goes down from there */
+  const cover = (map, scroll = 0) => { const k = ratio(map) / (w / h); return k > 1 ? [1 / k, 1, 0.5 - 0.5 / k, 0] : [1, k, 0, (1 - k) * (1 - clamp(scroll))]; };
+  const u = { uMapA: { value: maps[0] }, uMapB: { value: maps[0] }, uCovA: { value: new T.Vector4(...cover(maps[0])) }, uCovB: { value: new T.Vector4(...cover(maps[0])) }, uSwap: { value: 0 }, uFocus: { value: new T.Vector3(0.5, 0.5, 1) }, uMark: { value: new T.Vector4(0.5, 0.5, 0.5, 0.5) }, uMarkA: { value: 0 }, uTap: { value: new T.Vector3(0.5, 0.5, 0) }, uAsp: { value: h / w } };
+  const m = new T.MeshPhysicalMaterial({ color: '#000', emissive: '#fff', emissiveMap: maps[0], emissiveIntensity: bright, roughness: 0.06, clearcoat: 1, envMapIntensity: 0.5 });
+  m.onBeforeCompile = (q) => {
+    Object.assign(q.uniforms, u);
+    q.fragmentShader = `uniform sampler2D uMapA, uMapB; uniform vec4 uCovA, uCovB, uMark; uniform vec3 uFocus, uTap; uniform float uSwap, uMarkA, uAsp;\n${patch(q.fragmentShader, '#include <emissivemap_fragment>', `
+      { vec2 q0 = uFocus.xy + (vEmissiveMapUv - 0.5) / uFocus.z;
+        vec3 shown = mix(texture2D(uMapA, q0 * uCovA.xy + uCovA.zw).rgb, texture2D(uMapB, q0 * uCovB.xy + uCovB.zw).rgb, uSwap);
+        vec2 away = (abs(q0 - uMark.xy) - uMark.zw + 0.012) * vec2(1.0, uAsp);
+        shown *= mix(1.0, 0.34, uMarkA * smoothstep(0.0, 0.022, length(max(away, 0.0)) + min(max(away.x, away.y), 0.0)));
+        float far = length((q0 - uTap.xy) * vec2(1.0, uAsp)) * uFocus.z;
+        float ink = dot(shown, vec3(0.3, 0.6, 0.1)) > 0.4 ? 0.0 : 1.0;
+        float finger = smoothstep(0.085, 0.07, far) * 0.5 * smoothstep(0.0, 0.35, uTap.z) * smoothstep(1.0, 0.75, uTap.z);
+        float ring = smoothstep(0.02, 0.0, abs(far - 0.07 - 0.2 * smoothstep(0.4, 1.0, uTap.z))) * smoothstep(0.4, 0.5, uTap.z) * smoothstep(1.0, 0.6, uTap.z);
+        shown = mix(shown, vec3(ink), clamp(finger + ring * 0.8, 0.0, 0.85));
+        totalEmissiveRadiance *= shown; }`)}`;
+  };
+  m.customProgramCacheKey = () => 'sw-glass';
+  const mesh = new T.Mesh(g, m);
+  const centre = ([x, y, z] = [0.5, 0.5, 1]) => { const e = 0.5 / Math.max(1, z); return [clamp(x, e, 1 - e), 1 - clamp(y, e, 1 - e), Math.max(1, z)]; };
+  /** from: the pose it is in, f: how far it is on its way to the next one */
+  mesh.userData.show = (from = 0, f = 0) => {
+    const [a, b] = [poses[Math.min(from, poses.length - 1)], poses[Math.min(from + 1, poses.length - 1)]];
+    const change = a.map !== b.map;
+    u.uMapA.value = maps[a.map];
+    u.uMapB.value = maps[b.map];
+    const to = change ? ss(0.42, 0.66, f) : f;
+    u.uSwap.value = change ? to : 0;
+    u.uCovA.value.set(...cover(maps[a.map], change ? a.scroll : mix(a.scroll, b.scroll, f)));
+    u.uCovB.value.set(...cover(maps[b.map], b.scroll));
+    const [F0, F1] = [centre(a.focus), centre(b.focus)];
+    u.uFocus.value.set(mix(F0[0], F1[0], f), mix(F0[1], F1[1], f), mix(F0[2], F1[2], f));
+    const [M0, M1] = [a.mark ?? b.mark, b.mark ?? a.mark];
+    if (M0) { const at = [0, 1, 2, 3].map((i) => mix(M0[i], M1[i], f)); u.uMark.value.set(at[0] + at[2] / 2, 1 - at[1] - at[3] / 2, at[2] / 2, at[3] / 2); }
+    u.uMarkA.value = mix(a.mark ? 1 : 0, b.mark ? 1 : 0, f);
+    if (a.tap) u.uTap.value.set(a.tap[0], 1 - a.tap[1], ss(0, 1, clamp(f / 0.6))); else u.uTap.value.z = 0;
+  };
+  mesh.userData.show();
+  return mesh;
 }
-const screenOf = (o, kit) => pictureOf({ kind: o.kind, on: o.kind, ...(typeof o.screen === 'string' ? { image: o.screen } : (o.screen ?? { draw: 'window', title: ' ', rows: [] })) }, kit);
+const onScreen = (o, screen, kit) => pictureOf({ kind: o.kind, on: o.kind, ...(typeof screen === 'string' ? { image: screen } : (screen ?? { draw: 'window', title: ' ', rows: [] })) }, kit);
+/** Every screen this device will show, loaded before the story starts, and which one each pose has. */
+async function screensOf(o, kit) {
+  const maps = [];
+  const known = new Map();
+  let was = { screen: o.screen, focus: undefined, mark: undefined, scroll: 0 };
+  const poses = [];
+  for (const q of [o, ...(o.then ?? [])]) {
+    /* a new screen starts at its top, with nothing marked; the finger belongs to one pose only */
+    was = { ...was, ...(q.screen !== undefined && q !== o ? { focus: undefined, mark: undefined, scroll: 0 } : {}), ...Object.fromEntries(['screen', 'focus', 'mark', 'scroll'].filter((k) => q[k] !== undefined).map((k) => [k, q[k] || undefined])), tap: q.tap };
+    if (!known.has(was.screen)) { known.set(was.screen, maps.length); maps.push(await onScreen(o, was.screen, kit)); }
+    const map = maps[known.get(was.screen)];
+    const spot = (v, how) => {
+      if (typeof v !== 'string') return v;
+      const at = map.userData.spots?.[v];
+      if (!at) throw new Error(`there is no "${v}" on this screen. ${map.userData.spots ? `Its parts: ${Object.keys(map.userData.spots).join(', ')}.` : 'Only drawn screens have named parts; use numbers, 0 to 1 from the top left.'}`);
+      const [x, y, w, h] = at;
+      return how === 'mark' ? at : how === 'tap' ? [x + w / 2, y + h / 2] : [x + w / 2, y + h / 2, 1.7];
+    };
+    const of = { focus: spot(was.focus, 'focus'), mark: spot(was.mark, 'mark'), tap: spot(was.tap, 'tap') };
+    poses.push({ ...was, ...of, scroll: was.scroll ?? 0, map: known.get(was.screen) });
+  }
+  return [maps, poses];
+}
 
 /**
  * The kinds of prop. Each maker gets (options, kit) and returns { object, r, step?, glow? }:
@@ -105,8 +172,9 @@ const screenOf = (o, kit) => pictureOf({ kind: o.kind, on: o.kind, ...(typeof o.
 export const KINDS = {
   /** Picture or drawing you could pick up. `thick` gives a cut-out real depth. */
   async picture(o, kit) {
-    const map = await pictureOf(o, kit);
-    const h = o.size ?? 2.6;
+    const whole = await pictureOf(o, kit);
+    const map = o.cut ? kit.canvasTexture(cutOut(whole.image, o.cut, kit.drawTheme.heading)) : whole;
+    const h = o.cut?.text ? Math.min(o.size ?? 1.3, 4.6 / ratio(map)) : o.size ?? 2.6;
     const w = h * ratio(map);
     if (o.thick) return { object: relief(kit, map, w, h, o.thick, o.side ?? kit.palette.accent, o.look), r: Math.max(w, h) / 2 };
     const s = makeSheet(map, w, h, kit.time, { curl: o.curl ?? [0.03, 0.015], wave: o.wave, glow: o.glow ?? (/^(terminal|code)$/.test(o.draw) || (o.draw && o.dark) ? 0.24 : undefined), /* screens give light */ coat: o.coat, bump: o.bump ?? (o.draw ? 0.5 : 1.2), scan: kit.palette.accent });
@@ -126,7 +194,8 @@ export const KINDS = {
     g.fillRect(0, 0, W, c.height);
     g.drawImage(map.image, b, b, W - b * 2, c.height - b * 2 - 40);
     const h = o.size ?? 2.4;
-    const s = makeSheet(kit.canvasTexture(c), (h * W) / c.height, h, kit.time, { rough: 0.4, coat: 0.7, bump: 0.4, curl: [0.05, 0.02], wave: 0.018 });
+    const cut = o.cut ? cutOut(c, o.cut, kit.drawTheme.heading) : c;
+    const s = makeSheet(kit.canvasTexture(cut), (h * cut.width) / cut.height, h, kit.time, { rough: 0.4, coat: 0.7, bump: 0.4, curl: [0.05, 0.02], wave: 0.018 });
     return { object: s.mesh, r: h / 2 };
   },
   /** Solid 3D words in the site's own font. */
@@ -139,10 +208,10 @@ export const KINDS = {
   async phone(o, kit) {
     const g = new T.Group();
     const body = new T.Mesh(new RoundedBoxGeometry(1, 2.12, 0.1, 6, 0.048), kit.look('steel', o.color ?? '#a3a7ad', { roughness: 0.22 }));
-    const face = slabScreen(0.94, 2.044, 0.11, await screenOf(o, kit));
+    const face = glass(0.94, 2.044, 0.11, ...(await screensOf(o, kit)));
     face.position.z = 0.0515;
     g.add(body, face);
-    return { object: shadowed(fit(g, o.size ?? 3)), r: 1.1 };
+    return { object: shadowed(fit(g, o.size ?? 3)), r: 1.1, step: ({ from, f }) => face.userData.show(from, f) };
   },
   /** pose value `open`: 0 shut, 1 open. It opens by itself as it arrives. */
   async laptop(o, kit) {
@@ -158,7 +227,7 @@ export const KINDS = {
     base.add(slab, keys, pad);
     const lid = new T.Group();
     const back = new T.Mesh(new RoundedBoxGeometry(3, 1.95, 0.07, 4, 0.034), metal);
-    const face = slabScreen(2.86, 1.8, 0.05, await screenOf(o, kit));
+    const face = glass(2.86, 1.8, 0.05, ...(await screensOf(o, kit)));
     back.position.y = face.position.y = 0.98;
     face.position.z = 0.037;
     lid.add(back, face);
@@ -169,7 +238,7 @@ export const KINDS = {
     const out = new T.Group();
     out.add(g);
     out.scale.setScalar((o.size ?? 2.6) / 2.4);
-    return { object: shadowed(out), r: 1.5, step: ({ enter, pose }) => { lid.rotation.x = mix(Math.PI / 2 - 0.02, -0.2, pose.open ?? enter); } };
+    return { object: shadowed(out), r: 1.5, step: ({ enter, pose, from, f }) => { lid.rotation.x = mix(Math.PI / 2 - 0.02, -0.2, pose.open ?? enter); face.userData.show(from, f); } };
   },
   /** One shape: { shape: 'ball', look: 'gold', color } */
   async shape(o, kit) {
@@ -279,8 +348,8 @@ export const KINDS = {
           P.set(mix(x, X, k), mix(y, Y, k) + arc, mix(z, Z, k) + arc * 0.5);
           if (!calm) P.y += Math.sin(t * q.w + i) * 0.035;
           if (hand.on && !calm) {
-            const h = Math.max(0, 1 - Math.sqrt(ray.distanceSqToPoint(A.copy(P).add(q.o))) / 0.95);
-            if (h) { q.v.x += hand.vx * h * dt * 7; q.v.y += hand.vy * h * dt * 7; q.v.z += Math.hypot(hand.vx, hand.vy) * h * dt * 3 * (q.r - 0.5); }
+            const h = stirBy(hand, ray, A.copy(P).add(q.o), q.v, dt, 0.95, 7);
+            if (h) q.v.z += Math.hypot(hand.vx, hand.vy) * h * dt * 3 * (q.r - 0.5);
           }
           q.v.addScaledVector(q.o, -9 * dt).multiplyScalar(Math.exp(-dt * 2.6));
           q.o.addScaledVector(q.v, dt);

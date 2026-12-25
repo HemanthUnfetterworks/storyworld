@@ -6,11 +6,10 @@
  * Needs Chrome, Edge or Chromium, and puppeteer-core (npm i -D puppeteer-core, or run it from a folder that has it).
  * Prints PASS / WARN / FAIL lines, and writes contact sheets as pictures. --quick: only the desktop beats.
  */
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { homedir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+
+import { open } from './chrome.mjs';
 
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
@@ -20,15 +19,6 @@ const out = resolve(opt('out', 'storyworld-check'));
 const only = opt('beats')?.split(',').map(Number);
 const quick = args.includes('--quick') || !!only;
 let themes = { both: ['dark', 'light'], dark: ['dark'], light: ['light'] }[opt('theme', quick ? 'dark' : 'both')];
-
-let puppeteer;
-for (const from of [process.cwd() + '/', import.meta.url, join(homedir(), '.cache/storyworld/')]) { try { puppeteer = (await import(pathToFileURL(createRequire(from).resolve('puppeteer-core')).href)).default; break; } catch { /* next */ } }
-if (!puppeteer) { console.error('puppeteer-core is missing. Run this once, it stays out of your project:\n  npm i --prefix ~/.cache/storyworld puppeteer-core'); process.exit(2); }
-const { env, platform } = process;
-const chrome = [env.CHROME_PATH, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/snap/bin/chromium', `${env['PROGRAMFILES']}\\Google\\Chrome\\Application\\chrome.exe`, `${env['PROGRAMFILES(X86)']}\\Google\\Chrome\\Application\\chrome.exe`, `${env['PROGRAMFILES(X86)']}\\Microsoft\\Edge\\Application\\msedge.exe`].find((p) => p && existsSync(p));
-if (!chrome) { console.error('No Chrome found. Set CHROME_PATH.'); process.exit(2); }
-const gpu = platform === 'darwin' ? ['--use-angle=metal'] : platform === 'win32' ? ['--use-angle=d3d11'] : ['--use-angle=gl-egl', '--enable-unsafe-swiftshader'];
-const open = (more = []) => puppeteer.launch({ executablePath: chrome, headless: 'new', protocolTimeout: 240_000, args: [...gpu, '--enable-gpu', '--ignore-gpu-blocklist', '--hide-scrollbars', ...more] });
 
 await fetch(page0).catch(() => { console.error(`Nothing answers at ${page0}. Start the server first.`); process.exit(2); });
 mkdirSync(out, { recursive: true });
@@ -62,13 +52,16 @@ async function visit(browser, { name, w, h, theme, calm }) {
   await p.evaluate(() => { document.querySelector('.sw')?.scrollIntoView(); scrollBy(0, 1); });
   const ok = await p.waitForFunction(() => document.querySelector('.sw-on,.sw-plain') && window.__storyworld, { timeout: 90_000 }).then(() => true, () => false);
   const took = Date.now() - t0;
-  const state = await p.evaluate(() => ({ on: !!document.querySelector('.sw-on'), last: window.__storyworld?.last, mode: window.__storyworld?.mode }));
+  const state = await p.evaluate(() => ({ on: !!document.querySelector('.sw-on'), last: window.__storyworld?.last, mode: window.__storyworld?.mode, beats: window.__storyworld?.beats }));
   /* a story that is always dark, or always light, is looked at once */
   if (['dark', 'light'].includes(state.mode)) themes = [state.mode];
   if (!ok || !state.on) { say('FAIL', `${name}: the scene did not start. ${errors[0] ?? ''}${/127\.0\.0\.1/.test(page0) ? ' Try http://localhost instead of 127.0.0.1: some dev servers (Next.js) only trust localhost.' : ''}`); await p.close(); return null; }
-  return { p, errors, took, last: state.last };
+  return { p, errors, took, last: state.last, beats: state.beats ?? [] };
 }
 const shoot = async (p, s, warm = 260) => { await p.evaluate((v) => window.__storyworld.engine.jump(v), s); await wait(warm); return `data:image/jpeg;base64,${await p.screenshot({ type: 'jpeg', quality: 78, encoding: 'base64' })}`; };
+/** What a picture is there for, under the picture: does it do that? */
+const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const told_ = (k, b = {}) => `<b>${k}${b.job ? ` ${b.job}` : ''}</b> ${esc(b.title ?? '')}${b.means ? `<br><span style="color:#ffc46b">should say: ${esc(b.means)}</span>` : ''}`;
 async function sheet(browser, file, shots, cols) {
   const p = await browser.newPage();
   await p.setViewport({ width: 1560, height: 200 });
@@ -86,7 +79,7 @@ async function look(theme, [size, w, h]) {
   const name = `${size}-${theme}`;
   const v = await visit(browser, { name, w, h, theme });
   if (v) {
-    const { p, errors, last } = v;
+    const { p, errors, last, beats } = v;
     await wait(1700);
     const shots = [];
     let before = null;
@@ -96,7 +89,7 @@ async function look(theme, [size, w, h]) {
       if (only && k > 0 && !only.includes(k - 1)) shots.push({ name: `${k - 1} → ${k}`, src: await shoot(p, k - 0.5) });
       const src = await shoot(p, k);
       const n = await p.evaluate(() => window.__storyworld.engine.probe());
-      shots.push({ name: `beat ${k}`, src });
+      shots.push({ name: size === 'phone' ? `beat ${k}` : told_(k, beats[k]), src });
       const where = `${name}, beat ${k}`;
       for (const q of n.problems ?? []) if (!told.has(q)) { told.add(q); say('FAIL', `${name}: left out or replaced. ${q}`); }
       if (n.sd < 0.025) say('FAIL', `${where}: the picture is almost one flat colour. Nothing to look at, or the camera is inside something.`);
@@ -195,5 +188,5 @@ const jobs = themes.flatMap((t) => sizes.map((s) => () => look(t, s)));
 if (!quick) jobs.push(still, bare);
 await Promise.all([0, 1].map(async () => { while (jobs.length) await jobs.shift()(); }));
 console.log(`\n${tally.PASS} passed, ${tally.WARN} warnings, ${tally.FAIL} failed. Pictures: ${out}`);
-console.log('Now open the pictures. Numbers cannot tell you whether it is good.');
+console.log('Now open the pictures. Under each one is what it should tell the viewer. Cover the title: does the picture say it? Where it does not, change the picture.');
 process.exit(tally.FAIL ? 1 : 0);

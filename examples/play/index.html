@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- head -->
+  <title>The last film at the Rialto</title>
+  <meta name="description" content="A small cinema closes tonight. Then somebody turns the projector round.">
+  <!-- /head -->
+  <meta name="theme-color" content="#0b0709">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./storyworld/storyworld.css">
+  <style>html,body{margin:0;background:#0b0709}</style>
+  <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.min.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
+</head>
+<body>
+  <main id="story"><!-- storyworld --><div class="sw-track" style="--n:6;--pace:1"><div class="sw-stage"><canvas aria-hidden="true"></canvas><div class="sw-shade" aria-hidden="true"></div><section class="sw-beat sw-left" data-beat="0"><h1>Tonight is the last film.</h1><p class="sw-text">The Rialto closes after this one.</p></section><section class="sw-beat sw-left" data-beat="1"><h2>Four seats are taken.</h2><p class="sw-text">There are two hundred and ten.</p></section><section class="sw-beat sw-left" data-beat="2"><h2>The owner takes the sign down.</h2></section><section class="sw-beat sw-left" data-beat="3"><h2>Then Mira turns the projector round.</h2></section><section class="sw-beat sw-left" data-beat="4"><h2>The whole street sits down.</h2><p class="sw-text">On steps, on crates, on the kerb.</p></section><section class="sw-beat sw-left" data-beat="5"><h2>By ten, the box is open.</h2><p class="sw-text">The first queue in years.</p></section><section class="sw-beat sw-center" data-beat="6"><h2>Take a seat.</h2><p class="sw-text">Each effect here is one line in story.js.</p><div class="sw-row"><a class="sw-pill" href="./story.js"><span class="sw-roll"><span data-t="Read the story file">Read the story file</span></span></a><button type="button" class="sw-pill sw-quiet" data-go="0"><span class="sw-roll"><span data-t="Again">Again</span></span></button></div></section><div class="sw-tags" aria-hidden="true"></div><nav class="sw-rail" aria-label="Parts of the story"><button type="button" data-go="0" aria-label="Tonight is the last film."></button><button type="button" data-go="1" aria-label="Four seats are taken."></button><button type="button" data-go="2" aria-label="The owner takes the sign down."></button><button type="button" data-go="3" aria-label="Then Mira turns the projector round."></button><button type="button" data-go="4" aria-label="The whole street sits down."></button><button type="button" data-go="5" aria-label="By ten, the box is open."></button><button type="button" data-go="6" aria-label="Take a seat."></button></nav><div class="sw-load" role="status" aria-label="Loading the scene"><i></i></div></div></div><!-- /storyworld --></main>
+  <script type="module">
+    import { mount } from './storyworld/mount.js';
+    import story from './story.js';
+    mount(document.getElementById('story'), story);
+  </script>
+</body>
+</html>

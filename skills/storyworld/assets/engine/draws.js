@@ -111,27 +111,132 @@ export const DRAWS = {
       c.fillStyle = t.onAccent;
       c.fillText(o.button, 88, h - 65);
     }
+    return { title: [0.03, 86 / h, 0.94, 80 / h], ...Object.fromEntries(rows.map((_, i) => [`row ${i + 1}`, [0.03, (top + i * rh) / h, 0.94, rh / h]])), button: [0.04, (h - 122) / h, 0.5, 92 / h] };
   },
-  /** { messages: [['Maya', 'text'], ['me', 'text']] } or short: ['text', '> my answer'] */
-  chat(c, w, h, o, t) {
-    panel(c, w, h, '#f6f7f9', '#0000001c', 44);
-    let y = 44;
-    for (const m of o.messages ?? []) {
+  /**
+   * One screen of a phone app, big enough to be read in a video. { title, big: '€184.00', note: 'small line under it', rows: [['Name', 'value', '#dot']], button, dark }
+   * Its parts have names for mark, focus and tap: 'title', 'big', 'row 1', 'row 2' …, 'button'.
+   */
+  app(c, w, h, o, t) {
+    const dark = !!o.dark;
+    const ink = dark ? '#f4f6fa' : '#12161f';
+    const soft = dark ? '#ffffff99' : '#00000085';
+    const at = {};
+    const spot = (n, x, y, bw, bh) => { at[n] = [x / w, y / h, bw / w, bh / h]; };
+    const k = w / 600;
+    const m = 44 * k;
+    c.fillStyle = dark ? '#10141c' : '#ffffff';
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = ink;
+    c.font = font(t, 27 * k, 650);
+    c.fillText(o.time ?? '9:41', m, 58 * k);
+    round(c, w - m - 48 * k, 38 * k, 44 * k, 21 * k, 7 * k); c.globalAlpha = 0.8; c.fill(); c.globalAlpha = 1;
+    let y = 168 * k;
+    c.font = font(t, 58 * k, 750);
+    c.fillText(fit(c, o.title, w - m * 2), m, y);
+    spot('title', m - 14 * k, y - 60 * k, w - m * 2 + 28 * k, 84 * k);
+    y += 40 * k;
+    if (o.big) {
+      let size = 136 * k;
+      do { size -= 4; c.font = font(t, size, 780); } while (c.measureText(String(o.big)).width > w - m * 2 && size > 40);
+      c.fillStyle = ink;
+      c.fillText(o.big, m - 4, y + 118 * k);
+      if (o.note) { c.font = font(t, 34 * k, 500); c.fillStyle = soft; c.fillText(fit(c, o.note, w - m * 2), m, y + 174 * k); }
+      spot('big', m - 20 * k, y + 4 * k, w - m * 2 + 40 * k, (o.note ? 194 : 140) * k);
+      y += (o.note ? 214 : 160) * k;
+    } else if (o.note) { c.font = font(t, 34 * k, 500); c.fillStyle = soft; wrap(c, o.note, w - m * 2).slice(0, 3).forEach((l) => { c.fillText(l, m, y + 10 * k); y += 44 * k; }); y += 10 * k; }
+    const rows = o.rows ?? [];
+    const floor = h - (o.button ? 200 : 60) * k;
+    const rh = Math.min(134 * k, (floor - y) / Math.max(1, rows.length));
+    rows.forEach(([a, b, dot], i) => {
+      const top = y + i * rh;
+      spot(`row ${i + 1}`, 16 * k, top + 6 * k, w - 32 * k, rh - 12 * k);
+      if (i) { c.fillStyle = dark ? '#ffffff1c' : '#00000014'; c.fillRect(m, top, w - m * 2, 2); }
+      let x = m;
+      if (dot) { c.fillStyle = dot; c.beginPath(); c.arc(m + 29 * k, top + rh / 2, 29 * k, 0, 7); c.fill(); x += 78 * k; }
+      c.font = font(t, 38 * k, 700);
+      const bw = Math.min(c.measureText(String(b ?? '')).width, w * 0.42);
+      c.fillStyle = ink;
+      c.textAlign = 'right';
+      c.fillText(fit(c, b, w * 0.42), w - m, top + rh / 2 + 13 * k);
+      c.textAlign = 'left';
+      c.font = font(t, 38 * k, 550);
+      c.fillText(fit(c, a, w - m - x - bw - 18 * k), x, top + rh / 2 + 13 * k);
+    });
+    if (o.button) {
+      round(c, m, h - 168 * k, w - m * 2, 108 * k, 54 * k);
+      c.fillStyle = t.accent;
+      c.fill();
+      c.fillStyle = t.onAccent;
+      c.font = font(t, 40 * k, 700);
+      c.textAlign = 'center';
+      c.fillText(fit(c, o.button, w - m * 3), w / 2, h - 100 * k);
+      c.textAlign = 'left';
+      spot('button', m - 8 * k, h - 176 * k, w - m * 2 + 16 * k, 124 * k);
+    }
+    return at;
+  },
+  /** A phone nobody has unlocked yet, with a message on it. { time: '23:52', date, from, text } or messages: [['Maya', 'text'], …]. Parts: 'time', 'row 1', 'row 2' … */
+  alert(c, w, h, o, t) {
+    const k = w / 600;
+    const g = c.createLinearGradient(0, 0, w * 0.4, h);
+    g.addColorStop(0, o.color ?? '#1a2136');
+    g.addColorStop(1, o.shade ?? '#0a0d16');
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = '#ffffff';
+    c.textAlign = 'center';
+    if (o.date) { c.font = font(t, 34 * k, 550); c.fillText(fit(c, o.date, w - 80 * k), w / 2, 190 * k); }
+    c.font = font(t, 168 * k, 650);
+    c.fillText(o.time ?? '9:41', w / 2, 350 * k);
+    c.textAlign = 'left';
+    const at = { time: [0.1, (210 * k) / h, 0.8, (170 * k) / h] };
+    let y = 440 * k;
+    (o.messages ?? [[o.from, o.text]]).slice(0, 5).forEach(([who, text], i) => {
+      c.font = font(t, 36 * k, 500);
+      const lines = wrap(c, text, w - 116 * k).slice(0, 3);
+      const bh = (86 + lines.length * 46) * k;
+      round(c, 26 * k, y, w - 52 * k, bh, 34 * k);
+      c.fillStyle = '#ffffffec';
+      c.fill();
+      c.fillStyle = '#12161f';
+      c.font = font(t, 34 * k, 750);
+      c.fillText(fit(c, who, w - 116 * k), 58 * k, y + 54 * k);
+      c.font = font(t, 36 * k, 500);
+      lines.forEach((l, j) => c.fillText(l, 58 * k, y + (102 + j * 46) * k));
+      at[`row ${i + 1}`] = [(18 * k) / w, (y - 8 * k) / h, 1 - (36 * k) / w, (bh + 16 * k) / h];
+      y += bh + 18 * k;
+    });
+    return at;
+  },
+  /** { title, messages: [['Maya', 'text'], ['me', 'text']] } or short: ['text', '> my answer']. As tall as what is said. */
+  chat(c, w, h, o, t, dry = false) {
+    if (!dry) { if (o.on) { c.fillStyle = '#f1f3f6'; c.fillRect(0, 0, w, h); } else panel(c, w, h, '#f1f3f6', '#0000001c', 44); }
+    const at = {};
+    let y = o.on ? 90 : 40;
+    if (o.title) { c.font = font(t, 42, 700); c.fillStyle = '#12161f'; if (!dry) c.fillText(fit(c, o.title, w - 88), 44, y + 40); y += 78; }
+    let was = null;
+    (o.messages ?? []).forEach((m, i) => {
       const [who, text] = Array.isArray(m) ? m : m.startsWith('> ') ? ['me', m.slice(2)] : ['', m];
       const me = who === 'me';
-      c.font = font(t, 34, 500);
-      const lines = wrap(c, text, w * 0.62);
+      if (who && !me && who !== was) { c.font = font(t, 27, 650); c.fillStyle = '#00000080'; if (!dry) c.fillText(fit(c, who, w * 0.6), 58, y + 26); y += 38; }
+      was = who;
+      c.font = font(t, 40, 520);
+      const lines = wrap(c, text, w * 0.68);
       const bw = Math.max(...lines.map((l) => c.measureText(l).width)) + 60;
-      const bh = lines.length * 44 + 36;
-      if (y + bh > h - 20) break;
+      const bh = lines.length * 50 + 36;
       const x = me ? w - bw - 40 : 40;
-      round(c, x, y, bw, bh, 30);
-      c.fillStyle = me ? t.accent : '#ffffff';
-      c.fill();
-      c.fillStyle = me ? t.onAccent : '#1b212c';
-      lines.forEach((l, i) => c.fillText(l, x + 30, y + 50 + i * 44));
-      y += bh + 20;
-    }
+      if (!dry) {
+        round(c, x, y, bw, bh, 34);
+        c.fillStyle = me ? t.accent : '#ffffff';
+        c.fill();
+        c.fillStyle = me ? t.onAccent : '#1b212c';
+        lines.forEach((l, j) => c.fillText(l, x + 30, y + 56 + j * 50));
+      }
+      at[`row ${i + 1}`] = [(x - 8) / w, (y - 8) / h, (bw + 16) / w, (bh + 16) / h];
+      y += bh + 18;
+    });
+    return dry ? y + 24 : at;
   },
   /** A paper slip with a zigzag end. { title, rows: [['Coffee', '3.50']], total: ['Total', '12.40'], foot } */
   receipt(c, w, h, o, t) {
@@ -253,4 +358,4 @@ export const DRAWS = {
   },
 };
 /** Width and height of each drawing, in pixels. */
-export const DRAW_SIZE = { terminal: [1120, 700], code: [1120, 760], window: [900, 960], chat: [860, 860], receipt: [620, 960], ticket: [1200, 520], note: [700, 700], chart: [1040, 720], card: [1040, 720] };
+export const DRAW_SIZE = { terminal: [1120, 700], code: [1120, 760], window: [900, 960], app: [600, 1272], alert: [600, 1272], chat: [860, 860], receipt: [620, 960], ticket: [1200, 520], note: [700, 700], chart: [1040, 720], card: [1040, 720] };

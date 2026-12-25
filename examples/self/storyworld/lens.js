@@ -15,7 +15,7 @@ export function makeLens(gl, small, near, far) {
   /** Uniforms any material may share: { ...lens.shared }. */
   const shared = {
     uT: { value: 0 }, uLight: { value: 0 }, uFlow: { value: null }, uDye: { value: null }, uStir: { value: 1 },
-    uGlow: { value: [new T.Vector4(), new T.Vector4()] }, uLampC: { value: new T.Color('#ffc46b') }, uPx: { value: 1 }, uAspect: { value: 1 },
+    uHand: { value: new T.Vector4() }, uReach: { value: 1 }, uGlow: { value: [new T.Vector4(), new T.Vector4()] }, uLampC: { value: new T.Color('#ffc46b') }, uPx: { value: 1 }, uAspect: { value: 1 },
   };
   const { uPx: _pointScale, ...screen } = shared;
   const mk = (fragmentShader, uniforms) => new T.ShaderMaterial({ vertexShader: FULL, fragmentShader, uniforms, depthTest: false, depthWrite: false });
@@ -31,6 +31,7 @@ export function makeLens(gl, small, near, far) {
   const fin = mk(FINAL, {
     ...screen, uMap: num(main.texture), uDepth: num(main.depthTexture), uSoft: num(downs[0].texture), uBloom: num(ups[0].texture), uSmudge: num(smudge.texture),
     uNear: num(near), uFar: num(far), uFocus: num(5), uBlur: num(1), uGlowAmt: num(1), uDirt: num(0.6), uVel: num(0), uGrain: num(0.034), uDot: num(0), uPx: v2(), uVig: num(1), uDuo: num(0), uKeep: num(0), uKeepC: col(), uFade: num(0), uKind: num(0), uCell: num(6), uAmt: num(1), uGrade: { value: new T.Vector4(1, 1, 1, 0) }, uDuoA: col(), uDuoB: col('#fff'),
+    uMaskMap: num(null), uMask: { value: new T.Vector4(0, 0, 1, 0) }, uMaskAt: { value: new T.Vector4(0.5, 0.5, 0.5, 0.5) }, uMaskPin: { value: new T.Vector4(0.5, 0.5, 1, 1) }, uMaskC: col(), uTorch: { value: new T.Vector4(0.5, 0.5, 0.3, 0) }, uTorchHow: num(0),
     uWords: num(null), uWBox: { value: new T.Vector4(0, 0, 1, 1) }, uWOn: num(0), uWInk: col(), uWDim: col(), uBg: col(), uShade: { value: new T.Vector4(1, 0, 0, 0) }, uText: { value: new T.Vector4(0, 0, 0, 0) }, uTextA: num(0), uTint: col(),
   });
 
